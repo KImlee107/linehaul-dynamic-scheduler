@@ -1,0 +1,354 @@
+{
+  "total_wall_sec": 1613.1,
+  "summary_90": {
+    "stat_05": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 5.01,
+      "corr_mape": 5.01,
+      "drift_triggers": 0,
+      "drift_saving_k_mean": 0.0,
+      "drift_saving_k_ci95": [
+        0.0,
+        0.0
+      ],
+      "drift_wins": 0,
+      "prot_premium_k_mean": 4.19,
+      "prot_premium_k_ci95": [
+        3.32,
+        5.16
+      ],
+      "out_trips_raw": 124.2,
+      "out_trips_corr": 124.2
+    },
+    "stat_10": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 10.0,
+      "corr_mape": 10.0,
+      "drift_triggers": 0,
+      "drift_saving_k_mean": 0.0,
+      "drift_saving_k_ci95": [
+        0.0,
+        0.0
+      ],
+      "drift_wins": 0,
+      "prot_premium_k_mean": 3.78,
+      "prot_premium_k_ci95": [
+        2.88,
+        4.72
+      ],
+      "out_trips_raw": 127.4,
+      "out_trips_corr": 127.4
+    },
+    "stat_20": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 20.0,
+      "corr_mape": 20.0,
+      "drift_triggers": 0,
+      "drift_saving_k_mean": 0.0,
+      "drift_saving_k_ci95": [
+        0.0,
+        0.0
+      ],
+      "drift_wins": 0,
+      "prot_premium_k_mean": 4.18,
+      "prot_premium_k_ci95": [
+        3.58,
+        4.75
+      ],
+      "out_trips_raw": 129.9,
+      "out_trips_corr": 129.9
+    },
+    "wave_indep": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 5.87,
+      "corr_mape": 5.87,
+      "drift_triggers": 0,
+      "drift_saving_k_mean": 0.0,
+      "drift_saving_k_ci95": [
+        0.0,
+        0.0
+      ],
+      "drift_wins": 0,
+      "prot_premium_k_mean": 3.96,
+      "prot_premium_k_ci95": [
+        3.13,
+        4.76
+      ],
+      "out_trips_raw": 164.3,
+      "out_trips_corr": 164.3
+    },
+    "over": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 10.0,
+      "corr_mape": 2.41,
+      "drift_triggers": 520,
+      "drift_saving_k_mean": 185.26,
+      "drift_saving_k_ci95": [
+        177.08,
+        193.3
+      ],
+      "drift_wins": 10,
+      "prot_premium_k_mean": 3.32,
+      "prot_premium_k_ci95": [
+        2.44,
+        4.14
+      ],
+      "out_trips_raw": 138.5,
+      "out_trips_corr": 180.7
+    },
+    "under": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 10.0,
+      "corr_mape": 2.73,
+      "drift_triggers": 520,
+      "drift_saving_k_mean": 385.71,
+      "drift_saving_k_ci95": [
+        372.31,
+        397.62
+      ],
+      "drift_wins": 10,
+      "prot_premium_k_mean": 3.06,
+      "prot_premium_k_ci95": [
+        2.26,
+        3.87
+      ],
+      "out_trips_raw": 554.0,
+      "out_trips_corr": 198.4
+    },
+    "flip": {
+      "months": 10,
+      "cost_complete": 10,
+      "prot_complete": 10,
+      "raw_mape": 9.99,
+      "corr_mape": 3.79,
+      "drift_triggers": 480,
+      "drift_saving_k_mean": 219.11,
+      "drift_saving_k_ci95": [
+        210.93,
+        227.28
+      ],
+      "drift_wins": 10,
+      "prot_premium_k_mean": 2.94,
+      "prot_premium_k_ci95": [
+        2.28,
+        3.77
+      ],
+      "out_trips_raw": 320.5,
+      "out_trips_corr": 194.7
+    },
+    "peak_drop_multi": {
+      "months": 10,
+      "cost_complete": 5,
+      "prot_complete": 10,
+      "raw_mape": 14.78,
+      "corr_mape": 14.33,
+      "drift_triggers": 0
+    },
+    "peak_drop_single": {
+      "months": 10,
+      "cost_complete": 2,
+      "prot_complete": 10,
+      "raw_mape": 15.24,
+      "corr_mape": 14.34,
+      "drift_triggers": 0
+    }
+  },
+  "stationary_prot_premium_k": {
+    "mean": 4.05,
+    "ci95": [
+      3.56,
+      4.55
+    ]
+  },
+  "total_cost_complete_90": 77,
+  "total_prot_complete_90": 90,
+  "summary_24": {
+    "total": 24,
+    "wins": 24,
+    "mean_saving_k": 444.07,
+    "min_saving_k": 426.05,
+    "max_saving_k": 459.09
+  },
+  "raw_24": [
+    {
+      "seed": 810004,
+      "tier": 5,
+      "native": 4867722.0,
+      "mixed": 4409234.5,
+      "saving": 458487.5
+    },
+    {
+      "seed": 810005,
+      "tier": 10,
+      "native": 4898165.5,
+      "mixed": 4440512.5,
+      "saving": 457653.0
+    },
+    {
+      "seed": 810002,
+      "tier": 5,
+      "native": 4876165.0,
+      "mixed": 4423433.5,
+      "saving": 452731.5
+    },
+    {
+      "seed": 810004,
+      "tier": 10,
+      "native": 4865011.0,
+      "mixed": 4421592.0,
+      "saving": 443419.0
+    },
+    {
+      "seed": 810005,
+      "tier": 5,
+      "native": 4887543.0,
+      "mixed": 4441034.5,
+      "saving": 446508.5
+    },
+    {
+      "seed": 810001,
+      "tier": 5,
+      "native": 4849418.5,
+      "mixed": 4395960.0,
+      "saving": 453458.5
+    },
+    {
+      "seed": 810003,
+      "tier": 10,
+      "native": 4853310.5,
+      "mixed": 4394223.0,
+      "saving": 459087.5
+    },
+    {
+      "seed": 810003,
+      "tier": 5,
+      "native": 4851479.5,
+      "mixed": 4398211.5,
+      "saving": 453268.0
+    },
+    {
+      "seed": 810006,
+      "tier": 5,
+      "native": 4820012.5,
+      "mixed": 4390282.0,
+      "saving": 429730.5
+    },
+    {
+      "seed": 810002,
+      "tier": 10,
+      "native": 4880874.0,
+      "mixed": 4445095.0,
+      "saving": 435779.0
+    },
+    {
+      "seed": 810001,
+      "tier": 10,
+      "native": 4848826.0,
+      "mixed": 4392503.0,
+      "saving": 456323.0
+    },
+    {
+      "seed": 810006,
+      "tier": 10,
+      "native": 4820738.0,
+      "mixed": 4393554.0,
+      "saving": 427184.0
+    },
+    {
+      "seed": 810005,
+      "tier": 20,
+      "native": 4891097.0,
+      "mixed": 4434456.0,
+      "saving": 456641.0
+    },
+    {
+      "seed": 810002,
+      "tier": 20,
+      "native": 4891347.5,
+      "mixed": 4446398.0,
+      "saving": 444949.5
+    },
+    {
+      "seed": 810003,
+      "tier": 20,
+      "native": 4860845.0,
+      "mixed": 4421987.0,
+      "saving": 438858.0
+    },
+    {
+      "seed": 810001,
+      "tier": 20,
+      "native": 4845759.0,
+      "mixed": 4402011.5,
+      "saving": 443747.5
+    },
+    {
+      "seed": 810006,
+      "tier": 20,
+      "native": 4821652.5,
+      "mixed": 4395294.0,
+      "saving": 426358.5
+    },
+    {
+      "seed": 810004,
+      "tier": 20,
+      "native": 4879129.0,
+      "mixed": 4435854.5,
+      "saving": 443274.5
+    },
+    {
+      "seed": 810002,
+      "tier": 25,
+      "native": 4890764.5,
+      "mixed": 4456136.0,
+      "saving": 434628.5
+    },
+    {
+      "seed": 810003,
+      "tier": 25,
+      "native": 4863340.5,
+      "mixed": 4425451.0,
+      "saving": 437889.5
+    },
+    {
+      "seed": 810005,
+      "tier": 25,
+      "native": 4888622.0,
+      "mixed": 4446357.5,
+      "saving": 442264.5
+    },
+    {
+      "seed": 810001,
+      "tier": 25,
+      "native": 4865987.5,
+      "mixed": 4428849.5,
+      "saving": 437138.0
+    },
+    {
+      "seed": 810004,
+      "tier": 25,
+      "native": 4887534.5,
+      "mixed": 4435336.5,
+      "saving": 452198.0
+    },
+    {
+      "seed": 810006,
+      "tier": 25,
+      "native": 4827030.5,
+      "mixed": 4400984.5,
+      "saving": 426046.0
+    }
+  ]
+}

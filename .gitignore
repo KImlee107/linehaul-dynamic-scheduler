@@ -1,0 +1,25 @@
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.vite-temp/
+
+# Python caches & virtual environments
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Runtime user drafts & custom solved scenarios (auto-created on startup)
+backend/storage/drafts/
+backend/storage/scenarios/
+
+# Private software copyright registration materials & local doc generator
+copyright_materials/
+scripts/generate_copyright_docs.py
+
+# OS / Editor / Logs
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*

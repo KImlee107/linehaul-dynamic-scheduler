@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "total_cost": "4397236.00",
+  "on_time_cage_rate": 1.0,
+  "on_time_slot_rate": 1.0,
+  "events": {
+    "自有车次": 4622,
+    "自有笼量": 361923,
+    "欠载车次": 474,
+    "串点车次": 3465,
+    "外包车次": 128,
+    "外包笼量": 4437
+  },
+  "cost_differences": {},
+  "daily_cost_differences": [],
+  "metric_differences": [],
+  "violations": []
+}

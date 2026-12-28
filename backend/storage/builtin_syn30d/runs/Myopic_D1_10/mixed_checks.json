@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "changed": 842,
+  "min_changed_load_pct": 70.0,
+  "14T_to_30T": 10,
+  "30T_to_14T": 832,
+  "low_retained": 225,
+  "low_serial": 207,
+  "low_added_direct": 32,
+  "registered_without_unload": 0,
+  "empty_serial_stops": 0,
+  "empty_stops": 0,
+  "daily_cost_differences": 0,
+  "on_time_cages": 366360,
+  "on_time_slots": 5400,
+  "total_yuan": "4394912.00",
+  "saved_yuan": null
+}
