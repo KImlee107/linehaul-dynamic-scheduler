@@ -574,6 +574,9 @@ class ScenarioStore:
         under_unit = t_val.get(("underload_unit_cost", "通用"), 9.0)
         over_unit = t_val.get(("overflow_unit_cost", "通用"), 12.0)
         hubs = sorted(hub_lines.keys())
+        physics = self._load_physics_meta(case_dir)
+        hub_disp = physics.get("hub_display_names", {})
+        stop_disp = physics.get("stop_display_names", {})
 
         # Deterministic clean geometric layout (zero real-world map boundaries)
         # Arrange hubs evenly on an inner ring; destinations radiate cleanly in each hub's sector
@@ -592,6 +595,7 @@ class ScenarioStore:
             mean_km = round(sum(line_info[ln]["km"] for ln in hub_lines[h]) / max(1, len(hub_lines[h])), 1)
             hub_nodes.append({
                 "id": h,
+                "name": hub_disp.get(h, h),
                 "x": hx,
                 "y": hy,
                 "angle": round(angle, 4),
@@ -610,6 +614,7 @@ class ScenarioStore:
                 sy = round(hy + dist_norm * math.sin(ang), 1)
                 stop_nodes.append({
                     "id": ln,
+                    "name": stop_disp.get(ln, line_info[ln]["destination"]),
                     "hub": h,
                     "destination": line_info[ln]["destination"],
                     "nominal_kind": line_info[ln]["nominal_kind"],

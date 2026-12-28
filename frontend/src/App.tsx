@@ -4,15 +4,18 @@ import { AppShell } from './components/AppShell';
 import { ConfigSolvePage } from './pages/ConfigSolvePage';
 import { DeepAnalyticsPage } from './pages/DeepAnalyticsPage';
 import { ScheduleViewPage } from './pages/ScheduleViewPage';
-import type { AnalyticsPayload, DashboardPayload, NavPageId, SolverJobState, ThemeMode } from './types/api';
+import type { AnalyticsPayload, DashboardPayload, EngineMode, NavPageId, SolverJobState, ThemeMode } from './types/api';
 
 export const App: React.FC = () => {
   const [page, setPage] = useState<NavPageId>('configure');
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [engineMode, setEngineMode] = useState<EngineMode>('python');
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>('builtin-mixed-cost-10');
   const [error, setError] = useState<string | null>(null);
+  const [tourTrigger, setTourTrigger] = useState(0);
+  const [headerAction, setHeaderAction] = useState<React.ReactNode>(null);
 
   const [activeJob, setActiveJob] = useState<SolverJobState | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
@@ -23,12 +26,14 @@ export const App: React.FC = () => {
 
   const refreshCore = useCallback(async () => {
     try {
+      const mode = await api.init();
+      setEngineMode(mode);
       const [dash, ana] = await Promise.all([api.getDashboard(), api.getAnalytics()]);
       setDashboard(dash);
       setAnalytics(ana);
       setError(null);
     } catch (err) {
-      setError(`连接本地求解服务失败：${(err as Error).message}`);
+      setError(`载入工作台数据失败：${(err as Error).message}`);
     }
   }, []);
 
@@ -38,6 +43,12 @@ export const App: React.FC = () => {
       unsubRef.current?.();
     };
   }, [refreshCore]);
+
+  useEffect(() => {
+    if (page !== 'configure') {
+      setHeaderAction(null);
+    }
+  }, [page]);
 
   const handleInspectScenario = useCallback((scenarioId: string) => {
     setSelectedScenarioId(scenarioId);
@@ -77,12 +88,17 @@ export const App: React.FC = () => {
             } catch {
               window.clearInterval(poll);
             }
-          }, 1000);
+          }, 900);
         }
       );
     },
     [refreshCore]
   );
+
+  const handleReplayTour = useCallback(() => {
+    setPage('configure');
+    setTourTrigger((n) => n + 1);
+  }, []);
 
   return (
     <AppShell
@@ -90,37 +106,39 @@ export const App: React.FC = () => {
       onNavigate={setPage}
       theme={theme}
       onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-      scenarioCount={dashboard?.scenarios.length ?? 0}
+      engineMode={engineMode}
+      onReplayTour={handleReplayTour}
+      headerAction={headerAction}
       activeJob={activeJob}
       onDismissJob={() => setActiveJob(null)}
       onInspectScenario={handleInspectScenario}
     >
       {error ? (
-        <div className="surface-card p-8 text-center space-y-3">
+        <div className="max-w-md mx-auto my-24 bento-card p-8 text-center space-y-3">
           <div className="text-base font-bold" style={{ color: 'var(--accent-rose)' }}>
             {error}
           </div>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            请确认本地 Python 后端服务已启动（默认 http://127.0.0.1:8080）。
-          </p>
           <button
             onClick={() => void refreshCore()}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer"
+            className="apple-press px-4 py-2 rounded-full text-xs font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--accent-primary)' }}
           >
-            重新连接
+            重试加载
           </button>
         </div>
       ) : !dashboard || !analytics ? (
-        <div className="py-24 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-          正在载入《干线集装网络动态运力调度与决策系统 V1.0》...
+        <div className="h-[calc(100vh-60px)] flex items-center justify-center text-sm studio-dot-grid" style={{ color: 'var(--text-muted)' }}>
+          正在载入干线运力调度画布工作台...
         </div>
       ) : (
         <>
           {page === 'configure' && (
             <ConfigSolvePage
               scenarios={dashboard.scenarios}
+              engineMode={engineMode}
               activeJob={activeJob}
+              tourTrigger={tourTrigger}
+              onRenderHeaderAction={setHeaderAction}
               onJobStarted={handleJobStarted}
               onInspectScenario={handleInspectScenario}
               onScenariosChanged={() => void refreshCore()}

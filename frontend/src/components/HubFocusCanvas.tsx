@@ -234,20 +234,20 @@ export const HubFocusCanvas: React.FC<HubFocusCanvasProps> = ({
                 <rect
                   x="6"
                   y="-16"
-                  width="196"
+                  width="216"
                   height="32"
                   rx="10"
                   fill="var(--bg-surface)"
                   stroke={touchedByActive ? '#0071e3' : 'var(--border-hairline)'}
                   strokeWidth={touchedByActive ? 1.8 : 1}
                 />
-                <text x="16" y="4" fontSize="11" fontWeight="700" fill="var(--text-primary)">
-                  {s.id}
+                <text x="15" y="4" fontSize="10.8" fontWeight="700" fill="var(--text-primary)">
+                  {s.name && s.name !== s.id ? s.name.slice(0, 5) : s.id}
                 </text>
-                <text x="64" y="4" fontSize="10.2" fill="var(--accent-primary)" fontWeight="700" className="tabular-nums">
-                  {cages}笼 / {tons}t
+                <text x="78" y="4" fontSize="10.2" fill="var(--accent-primary)" fontWeight="700" className="tabular-nums">
+                  {cages}笼/{tons}t
                 </text>
-                <text x="148" y="4" fontSize="9.8" fill="var(--text-muted)" className="tabular-nums">
+                <text x="166" y="4" fontSize="9.8" fill="var(--text-muted)" className="tabular-nums">
                   {s.km}km
                 </text>
               </g>
@@ -269,7 +269,10 @@ export const HubFocusCanvas: React.FC<HubFocusCanvasProps> = ({
                 {activeTrip.vehicle || '应急外包车'}
               </span>
               <span>
-                路径：<strong>{activeTrip.stops.join(' → ')}</strong>
+                路径：<strong>{activeTrip.stops.map((sid) => {
+                  const sn = stops.find((x) => x.id === sid);
+                  return sn?.name && sn.name !== sn.id ? sn.name : sid;
+                }).join(' → ')}</strong>
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style={{ backgroundColor: 'var(--bg-subtle)' }}>
                 {labelFor(activeTrip.nominal_type)} → {labelFor(activeTrip.vehicle_type)}

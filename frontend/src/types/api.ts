@@ -1,5 +1,79 @@
 export type NavPageId = 'configure' | 'schedule' | 'analytics';
 export type ThemeMode = 'light' | 'dark';
+export type EngineMode = 'python' | 'browser';
+
+export interface CustomHubSpec {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  large_fleet: number;
+  small_fleet: number;
+}
+
+export interface CustomStopSpec {
+  id: string;
+  hub_id: string;
+  name: string;
+  x: number;
+  y: number;
+  distance_km: number;
+  distance_pinned?: boolean;
+  vehicle_type: '30T' | '14T';
+  am_cages: number;
+  pm_cages: number;
+  frequency: '每日' | '单日序' | '双日序';
+  peak_multiplier: number;
+}
+
+export interface CustomPairOverride {
+  from: string;
+  to: string;
+  distance_km: number;
+}
+
+export interface CustomNetworkSpec {
+  hubs: CustomHubSpec[];
+  stops: CustomStopSpec[];
+  pair_distance_overrides: CustomPairOverride[];
+}
+
+export interface StudioConfig {
+  label: string;
+  days: number;
+  demand_multiplier: number;
+  cage_weight_kg: number;
+  fleet_preset: string;
+  scenario_regime: string;
+  promo_multiplier: number;
+  error_tier: number;
+  strategy: string;
+  large_name: string;
+  small_name: string;
+  large_cap: number;
+  small_cap: number;
+  large_payload_tons: number;
+  small_payload_tons: number;
+  avg_speed_kmh: number;
+  unload_min: number;
+  large_fuel_l100km: number;
+  small_fuel_l100km: number;
+  large_rate: number;
+  large_min: number;
+  small_rate: number;
+  small_min: number;
+  allow_consol: boolean;
+  allow_mixed_swap: boolean;
+  max_extra: number | null;
+  underload_threshold: number;
+  underload_unit_cost: number;
+  outsourcing_multiplier: number;
+  outside_limit: number;
+  overflow_unit_cost: number;
+  transfer_per_km: number;
+  seed?: number;
+  custom_network: CustomNetworkSpec;
+}
 
 export interface CostBreakdown {
   own: number;
@@ -155,6 +229,7 @@ export interface ScenarioDailyPayload {
 
 export interface TopologyHubNode {
   id: string;
+  name?: string;
   x: number;
   y: number;
   angle: number;
@@ -164,6 +239,7 @@ export interface TopologyHubNode {
 
 export interface TopologyStopNode {
   id: string;
+  name?: string;
   hub: string;
   destination: string;
   nominal_kind: string;

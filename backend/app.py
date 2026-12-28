@@ -89,6 +89,7 @@ class GenerateDraftRequest(BaseModel):
     overflow_unit_cost: float = Field(default=12.0, ge=0.0, le=50.0)
     transfer_per_km: float = Field(default=3.2, ge=0.5, le=20.0)
     seed: int = Field(default=20260701)
+    custom_network: dict[str, Any] | None = None
 
 
 class GenerateAndSolveRequest(GenerateDraftRequest):
@@ -294,7 +295,14 @@ def generate_and_solve(req: GenerateAndSolveRequest):
             eff_strategy = "direct_dyn"
         elif not req.allow_mixed_swap and eff_strategy in ("mixed_cost", "mixed_prot"):
             eff_strategy = "native_consol"
-        label = req.label.strip() or f"{req.hubs}枢纽·{req.lines_per_hub}站·{req.days}天自定义"
+        if req.label.strip():
+            label = req.label.strip()
+        elif req.custom_network and isinstance(req.custom_network, dict):
+            cn_hubs = req.custom_network.get("hubs") or []
+            cn_stops = req.custom_network.get("stops") or []
+            label = f"{len(cn_hubs)}中心·{len(cn_stops)}站·{req.days}天自建路网"
+        else:
+            label = f"{req.hubs}枢纽·{req.lines_per_hub}站·{req.days}天自定义"
         return store.submit_solve_job(
             draft_id=draft_payload["draft_id"],
             label=label,

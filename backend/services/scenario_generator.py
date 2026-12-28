@@ -281,46 +281,90 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
         json.dumps(physics_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    # 2. Generate hubs & linehauls using custom speed and unloading minutes
+    # 2. Build hubs & linehauls — either from user custom_network or parametric generator
     slot_rows: list[dict[str, Any]] = []
     line_coords: dict[str, tuple[float, float]] = {}
     line_meta: dict[str, dict[str, Any]] = {}
-    hub_names = [f"H{h:02d}" for h in range(1, hubs_count + 1)]
+    hub_display_names: dict[str, str] = {}
+    stop_display_names: dict[str, str] = {}
+    hub_coords: dict[str, tuple[float, float]] = {}
+    hub_fleet_cfg: dict[str, dict[str, int]] = {}
+    pair_overrides: dict[tuple[str, str], int] = {}
     slack_budget = 95
 
-    for h_idx, hub in enumerate(hub_names):
-        frac = h_idx / max(1, hubs_count - 1) if hubs_count > 1 else 0.5
-        base_dist = d_low + frac * (d_high - d_low)
-        n_alt = int(round(n_large_lines * alt_day_ratio))
+    custom_net = config.get("custom_network")
+    use_custom_net = (
+        isinstance(custom_net, dict)
+        and bool(custom_net.get("hubs"))
+        and bool(custom_net.get("stops"))
+    )
 
-        for j in range(1, lines_per_hub + 1):
-            is_large = j <= n_large_lines
-            kind = "30T" if is_large else "14T"
-            line_id = f"L{h_idx + 1:02d}{j:02d}"
-            dest_id = f"D{h_idx + 1:02d}{j:02d}"
+    if use_custom_net:
+        hub_names: list[str] = []
+        raw_hubs = list(custom_net.get("hubs") or [])[:10]
+        for h_idx, h in enumerate(raw_hubs, start=1):
+            hid = str(h.get("id") or f"H{h_idx:02d}").strip().upper()
+            if hid in hub_display_names:
+                hid = f"H{h_idx:02d}"
+            hub_names.append(hid)
+            hub_display_names[hid] = str(h.get("name") or hid).strip()[:16]
+            hub_coords[hid] = (float(h.get("x", 0.0)), float(h.get("y", 0.0)))
+            hub_fleet_cfg[hid] = {
+                "30T": max(2, int(h.get("large_fleet", large_fleet_per_hub))),
+                "14T": max(2, int(h.get("small_fleet", small_fleet_per_hub))),
+            }
 
-            cluster_idx = (j - 1) if is_large else (j - n_large_lines - 1)
-            cluster_n = n_large_lines if is_large else n_small_lines
-            base_ang = (0.35 if is_large else 2.2) + (cluster_idx / max(1, cluster_n)) * 0.65
-            rad = (base_dist if is_large else base_dist * 0.72) * rng.uniform(0.84, 1.14)
-            sx = rad * math.cos(base_ang)
-            sy = rad * math.sin(base_ang)
-            km = _road_km(0.0, 0.0, sx, sy)
-            drv = _drive_min(km, avg_speed_kmh)
+        for ov in (custom_net.get("pair_distance_overrides") or []):
+            try:
+                a = str(ov.get("from", "")).strip()
+                b = str(ov.get("to", "")).strip()
+                dkm = max(10, min(400, int(round(float(ov.get("distance_km", 0))))))
+                if a and b and a != b:
+                    pair_overrides[(a, b)] = dkm
+                    pair_overrides[(b, a)] = dkm
+            except (TypeError, ValueError):
+                continue
+
+        hub_set = set(hub_names)
+        per_hub_seq: dict[str, int] = {h: 0 for h in hub_names}
+        used_line_ids: set[str] = set()
+        raw_stops = list(custom_net.get("stops") or [])[:120]
+        for s in raw_stops:
+            hub = str(s.get("hub_id") or "").strip().upper()
+            if hub not in hub_set:
+                continue
+            per_hub_seq[hub] += 1
+            h_num = hub_names.index(hub) + 1
+            seq = per_hub_seq[hub]
+            line_id = str(s.get("id") or f"L{h_num:02d}{seq:02d}").strip()
+            if not line_id or line_id in used_line_ids:
+                line_id = f"L{h_num:02d}{seq:02d}"
+            used_line_ids.add(line_id)
+
+            stop_name = str(s.get("name") or line_id).strip()[:16]
+            stop_display_names[line_id] = stop_name
+            kind = "14T" if str(s.get("vehicle_type")) == "14T" else "30T"
+            km = max(15, min(360, int(round(float(s.get("distance_km", 100))))))
             max_drv = (1440 - 840 - unload_min) // 2 - 5
-            if drv > max_drv:
-                drv = max(15, max_drv)
-                km = max(15, int(round(drv * avg_speed_kmh / 60.0)))
+            drv = max(12, min(max_drv, _drive_min(km, avg_speed_kmh)))
 
-            cal = ("单日序" if j % 2 == 1 else "双日序") if (is_large and (n_large_lines - j) < n_alt) else "每日"
-            cap_here = large_cap if is_large else small_cap
-            ref_am = max(10, int(round(cap_here * rng.uniform(0.50, 0.76) * demand_mult)))
-            ref_pm = max(10, int(round(ref_am * rng.uniform(1.06, 1.14))))
+            raw_freq = str(s.get("frequency") or "每日").strip()
+            cal = raw_freq if raw_freq in ("每日", "单日序", "双日序") else "每日"
+            ref_am = max(5, min(300, int(round(float(s.get("am_cages", 60)) * demand_mult))))
+            ref_pm = max(5, min(300, int(round(float(s.get("pm_cages", 65)) * demand_mult))))
+            stop_peak = max(1.0, min(3.5, float(s.get("peak_multiplier", promo_mult))))
 
+            sx = float(s.get("x", 0.0))
+            sy = float(s.get("y", 0.0))
             line_coords[line_id] = (sx, sy)
             line_meta[line_id] = {
-                "hub": hub, "kind": kind, "km": km, "drive": drv,
-                "calendar": cal, "refs": {1: ref_am, 2: ref_pm},
+                "hub": hub,
+                "kind": kind,
+                "km": km,
+                "drive": drv,
+                "calendar": cal,
+                "refs": {1: ref_am, 2: ref_pm},
+                "peak_mult": stop_peak,
             }
 
             for slot_id, (ready, dep) in ((1, (330, 360)), (2, (810, 840))):
@@ -329,7 +373,7 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
                     "线路": line_id,
                     "班次": slot_id,
                     "中心": hub,
-                    "目的地": dest_id,
+                    "目的地": stop_name,
                     "车型": kind,
                     "班期": cal,
                     "备货完成分钟": ready,
@@ -342,6 +386,79 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
                     "预排自有车": 1,
                     "应急外包上限辆": outside_limit,
                 })
+
+        if not slot_rows:
+            raise ValueError("自定义路网中没有任何有效站点，请至少保留 1 个中心和 1 个站点。")
+        hub_names = [h for h in hub_names if per_hub_seq.get(h, 0) > 0]
+        hubs_count = len(hub_names)
+        lines_total = len(line_meta)
+    else:
+        hub_names = [f"H{h:02d}" for h in range(1, hubs_count + 1)]
+        for h_idx, hub in enumerate(hub_names):
+            hub_display_names[hub] = hub
+            hub_coords[hub] = (h_idx * 90.0, 0.0)
+            hub_fleet_cfg[hub] = {"30T": large_fleet_per_hub, "14T": small_fleet_per_hub}
+            frac = h_idx / max(1, hubs_count - 1) if hubs_count > 1 else 0.5
+            base_dist = d_low + frac * (d_high - d_low)
+            n_alt = int(round(n_large_lines * alt_day_ratio))
+
+            for j in range(1, lines_per_hub + 1):
+                is_large = j <= n_large_lines
+                kind = "30T" if is_large else "14T"
+                line_id = f"L{h_idx + 1:02d}{j:02d}"
+                dest_id = f"D{h_idx + 1:02d}{j:02d}"
+
+                cluster_idx = (j - 1) if is_large else (j - n_large_lines - 1)
+                cluster_n = n_large_lines if is_large else n_small_lines
+                base_ang = (0.35 if is_large else 2.2) + (cluster_idx / max(1, cluster_n)) * 0.65
+                rad = (base_dist if is_large else base_dist * 0.72) * rng.uniform(0.84, 1.14)
+                sx = rad * math.cos(base_ang)
+                sy = rad * math.sin(base_ang)
+                km = _road_km(0.0, 0.0, sx, sy)
+                drv = _drive_min(km, avg_speed_kmh)
+                max_drv = (1440 - 840 - unload_min) // 2 - 5
+                if drv > max_drv:
+                    drv = max(15, max_drv)
+                    km = max(15, int(round(drv * avg_speed_kmh / 60.0)))
+
+                cal = ("单日序" if j % 2 == 1 else "双日序") if (is_large and (n_large_lines - j) < n_alt) else "每日"
+                cap_here = large_cap if is_large else small_cap
+                ref_am = max(10, int(round(cap_here * rng.uniform(0.50, 0.76) * demand_mult)))
+                ref_pm = max(10, int(round(ref_am * rng.uniform(1.06, 1.14))))
+
+                line_coords[line_id] = (sx, sy)
+                stop_display_names[line_id] = dest_id
+                line_meta[line_id] = {
+                    "hub": hub, "kind": kind, "km": km, "drive": drv,
+                    "calendar": cal, "refs": {1: ref_am, 2: ref_pm}, "peak_mult": promo_mult,
+                }
+
+                for slot_id, (ready, dep) in ((1, (330, 360)), (2, (810, 840))):
+                    ddl = min(1410, dep + drv + unload_min + slack_budget)
+                    slot_rows.append({
+                        "线路": line_id,
+                        "班次": slot_id,
+                        "中心": hub,
+                        "目的地": dest_id,
+                        "车型": kind,
+                        "班期": cal,
+                        "备货完成分钟": ready,
+                        "发车分钟": dep,
+                        "最晚卸毕分钟": ddl,
+                        "直达公里": km,
+                        "直达驾驶分钟": drv,
+                        "卸货分钟": unload_min,
+                        "常态参考笼量": ref_am if slot_id == 1 else ref_pm,
+                        "预排自有车": 1,
+                        "应急外包上限辆": outside_limit,
+                    })
+        lines_total = len(line_meta)
+
+    physics_meta["hub_display_names"] = hub_display_names
+    physics_meta["stop_display_names"] = stop_display_names
+    (target_dir / "physics_meta.json").write_text(
+        json.dumps(physics_meta, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     _write_csv(
         target_dir / "01_线路班次.csv",
@@ -366,7 +483,8 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
                     for perm in permutations(subset):
                         legs = [line_meta[perm[0]]["km"]]
                         for a, b in zip(perm, perm[1:]):
-                            legs.append(_road_km(*line_coords[a], *line_coords[b]))
+                            leg_km = pair_overrides.get((a, b)) or _road_km(*line_coords[a], *line_coords[b])
+                            legs.append(leg_km)
                         tot_km = sum(legs)
                         if tot_km >= best_dist:
                             continue
@@ -414,7 +532,10 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
     transfer_rows: list[dict[str, Any]] = []
     for i in range(len(hub_names) - 1):
         a, b = hub_names[i], hub_names[i + 1]
-        km = 30 + i * 8
+        if use_custom_net:
+            km = max(20, min(180, _road_km(*hub_coords[a], *hub_coords[b])))
+        else:
+            km = 30 + i * 8
         drv = _drive_min(km, avg_speed_kmh)
         transfer_rows.append({"调出中心": a, "调入中心": b, "空驶公里": km, "空驶分钟": drv, "调拨出发分钟": 240, "最晚调入分钟": 360})
         transfer_rows.append({"调出中心": b, "调入中心": a, "空驶公里": km, "空驶分钟": drv, "调拨出发分钟": 240, "最晚调入分钟": 360})
@@ -449,7 +570,8 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
 
             for slot_id in (1, 2):
                 ref = m["refs"][slot_id]
-                act_q = max(4, int(round(ref * day_mult * hub_mult * rng.uniform(0.90, 1.12))))
+                eff_day_mult = m.get("peak_mult", promo_mult) if d in promo_days else day_mult
+                act_q = max(4, int(round(ref * eff_day_mult * hub_mult * rng.uniform(0.90, 1.12))))
                 actual_rows.append({"日序": d, "线路": line_id, "班次": slot_id, "实际笼量": act_q})
 
                 if d in (1, 2):
@@ -464,7 +586,7 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
                 for lead in (1, 2):
                     bias = 0.12 if regime == "over_bias" else (-0.12 if regime == "under_bias" else 0.0)
                     if regime == "peak_drop" and d in trough_days:
-                        pred_q = max(4, int(round(ref * promo_mult * 0.75 * rng.uniform(0.92, 1.08))))
+                        pred_q = max(4, int(round(ref * m.get("peak_mult", promo_mult) * 0.75 * rng.uniform(0.92, 1.08))))
                     else:
                         noise = rng.uniform(-err_scale, err_scale) + bias
                         pred_q = max(4, int(round(act_q * (1.0 + noise))))
@@ -482,10 +604,17 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
         _write_csv(target_dir / fname, ["目标日序", "提前天数", "发布日序", "线路", "班次", "预测笼量"], fc_rows)
     _write_csv(target_dir / "07_期初锁定班次.csv", ["目标日序", "线路", "班次", "期初已承诺自有车数", "锁定状态"], lock_rows)
 
-    # 6. Fleet initial state
+    # 6. Fleet initial state (per-hub safe minimums so both vehicle types always exist)
     fleet_rows: list[dict[str, Any]] = []
     for hub in hub_names:
-        for kind, count in (("30T", large_fleet_per_hub), ("14T", small_fleet_per_hub)):
+        hub_lines_here = [m for m in line_meta.values() if m["hub"] == hub]
+        n_l = sum(1 for m in hub_lines_here if m["kind"] == "30T")
+        n_s = sum(1 for m in hub_lines_here if m["kind"] == "14T")
+        safe_l = max(6, int(math.ceil(max(1, n_l) * 2.5)) + 2)
+        safe_s = max(6, int(math.ceil(max(1, n_s) * 2.5)) + 2)
+        cnt_l = max(safe_l, hub_fleet_cfg.get(hub, {}).get("30T", large_fleet_per_hub))
+        cnt_s = max(safe_s, hub_fleet_cfg.get(hub, {}).get("14T", small_fleet_per_hub))
+        for kind, count in (("30T", cnt_l), ("14T", cnt_s)):
             for idx in range(1, count + 1):
                 streak = idx % 5
                 hist = [0] * (6 - streak) + [1] * streak
@@ -512,7 +641,7 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
 
     return {
         "hubs": hubs_count,
-        "lines": hubs_count * lines_per_hub,
+        "lines": lines_total,
         "days": days,
         "templates": len(combo_rows),
         "vehicles": len(fleet_rows),

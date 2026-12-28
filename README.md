@@ -2,48 +2,58 @@
 
 **Dynamic Linehaul Container Network Fleet Scheduling & Decision System**
 
-面向多枢纽快递干线集装网络的动态运力调度、双向混合车队优化、物理载重/容积双约束仿真与合规结算审计一体化决策软件。采用 **Apple Bento** 极简三步主线交互设计，内置 100% 脱敏合成基准数据集 `SynLinehaul-30D`（零外部真实企业数据依赖），开箱即可体验端到端运筹求解与碳减排核算。
+> ### 在线直接打开体验（免安装、免费永久可用）
+> **https://kimlee107.github.io/linehaul-dynamic-scheduler/**
+>
+> 点开即可在浏览器里自由搭线路、拖拽改距离、调货车载重并秒级求解省钱与减碳方案。如在本地运行 `start_app.bat`，系统会自动无缝切换为 **Python HiGHS 科研级求解器**与 **0.00 元独立审计引擎**。
 
 ---
 
 ## 核心亮点
 
-1. **Apple Bento 极简三步工作流**：毛玻璃顶部三步分段导航（`1. 自由沙盘` → `2. 调度与省钱` → `3. 车队与审计`），浅色/深色主题一键切换，零登录壁垒，打开即用。
-2. **物理载重 × 容积双约束与实时装载仿真**：自由设定大小车型名称、额定载重（吨）、车厢容积（笼）、单笼平均货重（kg）、巡航车速、卸货时长与百公里油耗；右侧实时货车物理仿真卡片动态判定 **「泡货 · 体积受限」** 或 **「重货 · 载重受限」**（`有效载笼上限 = min(容积笼数, floor(载重吨数 × 1000 / 单笼货重))`），并自动对齐求解器满载整除约束。
-3. **大白话省钱归因与 CO₂ 减排估算**：每次求解自动同场运行配套固定班次基准对照，按**多站串点合载、大小车双向换型、削减应急外包**三大抓手直观拆解省钱来源；基于柴油排放因子（`2.68 kg CO₂/L`）实时核算少跑公里数、节油升数与 CO₂ 减排吨数。
-4. **高鲁棒运筹求解器与 0.00 元独立审计**：采用非预期三阶段滚动决策、双向混合车型 MILP、D0 三层最大流精确追索（17.0× 加速）、因果漂移纠偏与峰后骤降护栏（90/90 压力测试月全通关），内置 8 项结算规则 `Decimal` 精确审计器。
-5. **Excel / CSV 模板上传与网页直接改表重算**：提供全量 8 表 `.xlsx` 与轻量 `.csv` 模板下载与拖拽上传、逐行列数据安检仪（Pre-flight Validator）、全中文费率表在线编辑、异步求解与多 Sheet Excel 报表导出。
+1. **Figma / Apple Maps 式沉浸画布工作台**：打开不再是密密麻麻的表单墙，而是干净舒展的点阵大画布，默认预置「**1 中心 · 6 站点**」示范活沙盘。左边一条细悬浮工具栏，右侧仅在选中站点/中心时弹出轻量属性卡。
+2. **自由加中心、加站点与精确公里数微调**：
+   - 点击「加中心 / 加站点」再点画布任意位置即可新建线路；
+   - 拖动站点实时计算公里数，**直接点击连线上的 `85 km` 胶囊**或用右侧属性卡即可手敲精确距离；
+   - 支持自定义站点名称、早晚班日均笼量、大促高峰倍率、发车频次，以及**同中心站点间串点距离微调**。
+3. **4 步聚光灯新手指引**：首次打开自动弹出 4 步交互式指引，手把手带新用户 30 秒学会「拖站点改距离 → 加线路 → 调载重 → 一键求解」，顶部「? 新手指引」可随时重看。
+4. **物理载重 × 容积双约束与实时装载仿真**：在「车型载重」抽屉中自定义大小车型名称、额定载重（吨）、车厢容积（笼）、单笼平均货重（kg）、巡航车速、卸货时长与百公里油耗，实时动态判定 **「泡货 · 体积受限」** 或 **「重货 · 载重受限」**。
+5. **浏览器在线 + Python HiGHS 双引擎无缝切换**：
+   - GitHub Pages 线上版内置零依赖浏览器求解引擎，打开秒用、一键求解与 CSV 导出；
+   - 本地 `start_app.bat` 版自动接入 FastAPI + SciPy HiGHS 混合整数规划求解、全量 8 表 Excel 上传安检与 `Decimal` 8 项规则 0.00 元独立审计。
+6. **大白话省钱归因与 CO₂ 减排估算**：每次求解自动对比同场景固定班次基准，拆解多站串点合载、大小车双向换型与削减应急外包的贡献，并按 `2.68 kg CO₂/L` 核算少跑公里数、节油升数与 CO₂ 减排吨数。
 
 ---
 
 ## 界面预览（Screenshots）
 
-### 1. 自由沙盘与实时货车物理装载仿真
-![自由沙盘与实时货车物理装载仿真](docs/screenshots/sandbox.png)
+### 1. 干净沉浸画布工作台（默认 1 中心 · 6 站点）
+![沉浸画布工作台](docs/screenshots/studio_canvas.png)
 
-### 2. 4 格 Bento 核心指标（含 CO₂ 减排估算）与大白话省钱归因
-![核心指标与省钱归因](docs/screenshots/schedule_kpi.png)
+### 2. 4 步聚光灯新手指引
+![4 步新手指引](docs/screenshots/onboarding.png)
 
-### 3. 单枢纽舒展放射路线图（动态车流与载重/笼数胶囊）与发车对照
-![单枢纽清晰路线图与发车对照](docs/screenshots/schedule_map.png)
+### 3. 自由加站点、手改精确距离与右侧轻量属性卡
+![自建站点与距离编辑](docs/screenshots/stop_inspector.png)
 
-### 4. 90 个压力测试月风控验证与 8 项规则独立审计
+### 4. 自建路网一键求解：省钱归因、减碳估算与动态车流图
+![自建路网求解结果](docs/screenshots/custom_schedule.png)
+
+### 5. 90 个压力测试月风控验证与 8 项规则独立审计
 ![90月压力测试与合规审计](docs/screenshots/audit.png)
 
 ---
 
-## 一键启动
+## 本地运行（开启 Python HiGHS 科研级求解引擎）
 
-### 方式 A：双击脚本（Windows）
-双击项目根目录下的 `start_app.bat`，或在 PowerShell 中运行：
+### 方式 A：Windows 一键启动
+双击根目录 `start_app.bat`，或在 PowerShell 中运行：
 
 ```powershell
 ./start_app.ps1
 ```
 
-脚本会自动检查前端静态构建产物与 Python 依赖，启动本地服务并自动打开浏览器访问：
-- Web 控制台：`http://127.0.0.1:8080`
-- FastAPI 接口文档：`http://127.0.0.1:8080/docs`
+脚本会自动检查前端构建产物与 Python 依赖，启动后自动打开浏览器访问 `http://127.0.0.1:8080`（接口文档：`http://127.0.0.1:8080/docs`）。
 
 ### 方式 B：手动安装与启动
 
@@ -56,7 +66,7 @@ cd frontend
 npm install
 npm run build
 
-# 3. 启动 FastAPI 全栈服务（托管静态页面与求解 API）
+# 3. 启动 FastAPI 全栈服务
 cd ../backend
 python -m uvicorn app:app --host 127.0.0.1 --port 8080
 ```
@@ -68,12 +78,10 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8080
 | 指标 | 数值 | 说明 |
 | :--- | :--- | :--- |
 | 枢纽 / 线路数量 | `10` 个枢纽 / `100` 条干线 | `H01–H10` 抽象合成网络拓扑 |
-| 排班周期 / 有效班次 | `30` 天 / `5,400` 班次 | 双波次（早班 06:00 / 晚班 18:00） |
+| 排班周期 / 有效班次 | `30` 天 / `5,400` 班次 | 双波次（早班 / 晚班） |
 | 总发运货量 / 自有车队 | `366,360` 笼 / `280` 辆车 | 含 6 日连续出勤强制休整约束 |
 | 成本优先方案 30 天表现 | 少跑 `219,330 km` · 减排 `227.67 t CO₂` | 与同场景固定班次基准同场对照 |
 | 独立结算审计 | `8` 项规则 `0.00` 元误差 | `Decimal` 精确复核 |
-
-> 除内置基准数据集与 10 套已审计基准方案外，用户可通过第 1 步「自由沙盘」任意调整 1–10 个枢纽、4–12 个站点/枢纽、5–30 天周期与 20 余项物理/运价/风控约束，实时生成新场景并求解。
 
 ---
 
@@ -81,48 +89,37 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8080
 
 ```text
 linehaul-scheduler-app/
+├── .github/workflows/
+│   └── deploy-pages.yml           # GitHub Pages 自动构建与发布工作流
 ├── backend/
-│   ├── app.py                     # FastAPI 服务入口与全部 REST/SSE 接口
+│   ├── app.py                     # FastAPI 服务入口与自定义路网 REST/SSE 接口
 │   ├── requirements.txt           # Python 依赖清单
-│   ├── engine/                    # 独立自包含运筹求解与 0.00 元独立审计引擎
-│   │   ├── solver.py
-│   │   ├── auditor.py
-│   │   ├── forecasting.py
-│   │   └── core/                  # 联合 MILP、最大流精确追索、报表生成等核心模块
-│   ├── services/
-│   │   ├── scenario_generator.py  # 参数化路网生成器与物理载重/容积双约束核算
-│   │   ├── scenario_store.py      # 方案存储、CO₂ 减排指标计算与基准自动配对
-│   │   ├── template_io.py         # Excel/CSV 模板导入导出
-│   │   └── validator.py           # 逐行列数据安检仪（Pre-flight Validator）
-│   └── storage/
-│       └── builtin_syn30d/        # 内置脱敏合成数据集与预计算基准方案
+│   ├── engine/                    # 独立自包含 MILP 求解器与 0.00 元审计引擎
+│   ├── services/                  # 参数化/自建路网生成器、存储、模板 IO 与安检仪
+│   └── storage/builtin_syn30d/    # 内置 100% 脱敏合成基准数据集
 ├── frontend/
+│   ├── public/demo-data/          # GitHub Pages 静态演示数据包（脱敏压缩 JSON）
 │   ├── src/
-│   │   ├── api/                   # REST/SSE 客户端封装
-│   │   ├── components/            # AppShell、HubFocusCanvas、TruckPhysicsBentoCard 等
-│   │   ├── pages/                 # 三步核心页面（自由沙盘 / 调度与省钱 / 车队与审计）
-│   │   ├── types/                 # TypeScript 接口定义
-│   │   ├── App.tsx
-│   │   └── index.css              # Apple Bento 视觉系统与动态交互样式
-│   ├── package.json
+│   │   ├── api/client.ts          # 浏览器在线 / Python HiGHS 双引擎自动切换客户端
+│   │   ├── engine/browserSolver.ts# 零依赖浏览器实时调度求解与自审计引擎
+│   │   ├── components/
+│   │   │   ├── NetworkStudioCanvas.tsx   # Figma 式沉浸自由画布工作台
+│   │   │   ├── OnboardingGuide.tsx       # 4 步聚光灯新手指引
+│   │   │   ├── TruckPhysicsBentoCard.tsx # 实时货车物理载重/容积双约束卡片
+│   │   │   ├── HubFocusCanvas.tsx        # 单枢纽放射动态车流图
+│   │   │   └── AppShell.tsx
+│   │   ├── pages/                 # 三步页面（画布搭路网 / 调度与省钱 / 车队与审计）
+│   │   └── types/api.ts
 │   └── vite.config.ts
 ├── docs/screenshots/              # README 展示截图
+├── scripts/export_static_demo.py  # 从内置脱敏数据集导出静态演示包
 ├── start_app.bat                  # Windows 一键启动入口
-├── start_app.ps1                  # PowerShell 环境检测与启动脚本
-└── README.md
+└── start_app.ps1                  # PowerShell 启动脚本
 ```
-
----
-
-## 技术栈
-
-- **后端**：Python 3.11+、FastAPI、Uvicorn、NumPy、SciPy（HiGHS MILP 求解器）、OpenPyXL
-- **前端**：React 19、TypeScript、Vite、Tailwind CSS v4、Lucide Icons
-- **设计系统**：Apple Bento（毛玻璃导航、圆角卡片层级、弹簧微交互、`prefers-reduced-motion` 无障碍适配）
 
 ---
 
 ## 数据与开源说明
 
-- 本项目内置数据集与拓扑图均为 **100% 合成脱敏数据**，不包含任何真实企业名称、客户地址、网点编号或商业运单记录。
-- 欢迎通过 Issue / Pull Request 交流干线调度算法与前端交互改进。
+- 本项目内置数据集、示范城市站点与拓扑图均为 **100% 合成脱敏示例**，不包含任何真实企业名称、客户地址、网点编号或商业运单记录。
+- 欢迎通过 Issue / Pull Request 交流干线调度算法与空间画布交互设计。

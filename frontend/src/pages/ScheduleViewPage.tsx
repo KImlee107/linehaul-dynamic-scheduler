@@ -153,13 +153,13 @@ export const ScheduleViewPage: React.FC<ScheduleViewPageProps> = ({
               </option>
             ))}
           </select>
-          <a
-            href={api.exportScenarioUrl(scenario.id)}
-            className="apple-press inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-full border"
+          <button
+            onClick={() => void api.downloadExport(scenario.id, scenario.label)}
+            className="apple-press inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-full border cursor-pointer"
             style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
           >
-            <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} /> 导出 Excel
-          </a>
+            <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} /> {api.getEngineMode() === 'python' ? '导出 Excel' : '导出 CSV'}
+          </button>
           <button
             onClick={onBackToConfig}
             className="apple-press inline-flex items-center gap-1.5 text-xs font-medium px-3.5 py-2 rounded-full border cursor-pointer"
@@ -324,10 +324,10 @@ export const ScheduleViewPage: React.FC<ScheduleViewPageProps> = ({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold" style={{ color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
-                    中心 {h.id}
+                  <span className="text-xs font-bold truncate" style={{ color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                    {h.name && h.name !== h.id ? `${h.name}` : `中心 ${h.id}`}
                   </span>
-                  <span className="text-[10px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  <span className="text-[10px] tabular-nums shrink-0" style={{ color: 'var(--text-muted)' }}>
                     {(oSt?.own_trips ?? 0) + (oSt?.outside_trips ?? 0)}趟
                   </span>
                 </div>
