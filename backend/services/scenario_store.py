@@ -686,6 +686,41 @@ class ScenarioStore:
                 "serial" if is_serial else
                 "direct"
             )
+            # Real-world 24h vehicle speed, congestion & SLA arrival computation
+            tr = physics.get("time_rules") or {}
+            spd_base = float(tr.get("small_speed_kmh", 80.0)) if vtype == "14T" else float(tr.get("large_speed_kmh", 65.0))
+            cong = float(tr.get("day_congestion", 1.0)) if s_id == 1 else float(tr.get("night_congestion", 0.85))
+            eff_spd = max(25.0, spd_base * cong)
+            dep_min = int(tr.get("day_dep_min", 360)) if s_id == 1 else int(tr.get("night_dep_min", 1080))
+            unload_m = int(physics.get("unload_min", 18))
+            late_pen = float(tr.get("late_penalty_per_min", 15.0))
+            stop_slas_map = tr.get("stop_slas") or {}
+            def_sla = int(tr.get("day_sla_min", 570)) if s_id == 1 else int(tr.get("night_sla_min", 1290))
+
+            stop_etas = []
+            cur_t = dep_min
+            max_late = 0
+            for si, sid in enumerate(stops):
+                leg_dist = line_info.get(sid, {}).get("km", 80) if si == 0 else max(20, int(round(combo_km.get(route_name, 100) / max(1, len(stops)))))
+                drv_m = max(8, int(round(leg_dist * 60.0 / eff_spd)))
+                arr_t = cur_t + drv_m
+                fin_t = arr_t + unload_m
+                s_sla_rec = stop_slas_map.get(sid) or {}
+                sla_t = int(s_sla_rec.get("day_sla_min" if s_id == 1 else "night_sla_min", def_sla))
+                l_m = max(0, fin_t - sla_t)
+                if l_m > max_late:
+                    max_late = l_m
+                stop_etas.append({
+                    "stop_id": sid,
+                    "arrive_min": arr_t,
+                    "finish_min": fin_t,
+                    "sla_min": sla_t,
+                    "late_min": l_m,
+                })
+                cur_t = fin_t
+            last_back_km = line_info.get(stops[-1], {}).get("km", 80) if stops else 80
+            return_min = cur_t + max(8, int(round(last_back_km * 60.0 / eff_spd)))
+
             trip_obj = {
                 "id": f"d{day}-s{s_id}-{idx}",
                 "day": day,
@@ -705,6 +740,12 @@ class ScenarioStore:
                 "overflow_cost": over_cost,
                 "category": category,
                 "swap_dir": swap_dir,
+                "dep_min": dep_min,
+                "stop_etas": stop_etas,
+                "return_min": return_min,
+                "late_min": max_late,
+                "late_cost": round(max_late * late_pen, 2),
+                "speed_kmh": round(eff_spd, 1),
             }
             day_trips.append(trip_obj)
             edges.append({

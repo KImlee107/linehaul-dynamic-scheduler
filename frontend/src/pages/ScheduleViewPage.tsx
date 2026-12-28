@@ -387,6 +387,7 @@ export const ScheduleViewPage: React.FC<ScheduleViewPageProps> = ({
                 <th className="py-2.5 px-4 font-semibold">中心</th>
                 <th className="py-2.5 px-4 font-semibold">线路站点</th>
                 <th className="py-2.5 px-4 font-semibold">货量</th>
+                <th className="py-2.5 px-4 font-semibold">预计卸毕 / 准点</th>
                 <th className="py-2.5 px-4 font-semibold">优化动作</th>
                 <th className="py-2.5 px-4 font-semibold">原固定班次方案 & 费用</th>
                 <th className="py-2.5 px-4 font-semibold">优化后方案 & 费用</th>
@@ -396,7 +397,7 @@ export const ScheduleViewPage: React.FC<ScheduleViewPageProps> = ({
             <tbody>
               {tableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center" style={{ color: 'var(--text-muted)' }}>
+                  <td colSpan={8} className="py-10 text-center" style={{ color: 'var(--text-muted)' }}>
                     当前筛选条件下暂无线路记录
                   </td>
                 </tr>
@@ -407,6 +408,17 @@ export const ScheduleViewPage: React.FC<ScheduleViewPageProps> = ({
                     <td className="py-3 px-4 font-bold">{row.title}</td>
                     <td className="py-3 px-4 tabular-nums whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
                       {row.totalCages}笼 / {row.totalTons}t
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: row.maxLateMin > 0 ? 'rgba(220,38,38,0.1)' : 'rgba(5,150,105,0.08)',
+                          color: row.maxLateMin > 0 ? '#dc2626' : '#059669',
+                        }}
+                      >
+                        {row.arrivalSummary}
+                      </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span

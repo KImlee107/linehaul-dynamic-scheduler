@@ -23,6 +23,7 @@ import type {
   PhysicsMeta,
   ScenarioCard,
   ScenarioDailyPayload,
+  StopEtaInfo,
   StudioConfig,
   TopologyEdge,
   TopologyHubNode,
@@ -127,6 +128,12 @@ interface TripPlanCandidate {
   isOutside: boolean;
   isSerial: boolean;
   nominalType: '30T' | '14T';
+  depMin: number;
+  stopEtas: StopEtaInfo[];
+  returnMin: number;
+  lateMin: number;
+  lateCost: number;
+  speedKmh: number;
 }
 
 function calcOwnCost(
@@ -383,6 +390,50 @@ class BrowserScenarioStoreImpl {
       stopDisplayNames[s.id] = s.name || s.id;
     });
 
+    const largeSpeedKmh = Math.max(35, Math.min(110, config.large_speed_kmh ?? 65));
+    const smallSpeedKmh = Math.max(40, Math.min(120, config.small_speed_kmh ?? 80));
+    const dayDepMin = Math.max(0, Math.min(720, config.day_dep_min ?? 360));
+    const nightDepMin = Math.max(720, Math.min(1320, config.night_dep_min ?? 1080));
+    const dayCong = Math.max(0.45, Math.min(1.15, config.day_congestion ?? 1.0));
+    const nightCong = Math.max(0.45, Math.min(1.15, config.night_congestion ?? 0.85));
+    const daySlaMin = Math.max(60, Math.min(1440, config.day_sla_min ?? 570));
+    const nightSlaMin = Math.max(780, Math.min(1680, config.night_sla_min ?? 1290));
+    const returnCurfewMin = Math.max(1200, Math.min(1680, config.return_curfew_min ?? 1440));
+    const latePenaltyPerMin = Math.max(0, Math.min(200, config.late_penalty_per_min ?? 15));
+
+    const stopSlas: Record<string, { day_sla_min: number; night_sla_min: number }> = {};
+    net.stops.forEach((s) => {
+      stopSlas[s.id] = {
+        day_sla_min: s.day_sla_min ?? daySlaMin,
+        night_sla_min: s.night_sla_min ?? nightSlaMin,
+      };
+    });
+
+    const evalDirectTiming = (stop: CustomStopSpec, kind: '30T' | '14T', slot: 1 | 2) => {
+      const depMin = slot === 1 ? dayDepMin : nightDepMin;
+      const baseSpd = kind === '14T' ? smallSpeedKmh : largeSpeedKmh;
+      const effSpeed = Math.max(25, baseSpd * (slot === 1 ? dayCong : nightCong));
+      const drv = driveMin(stop.distance_km, effSpeed);
+      const arriveMin = depMin + drv;
+      const finishMin = arriveMin + unloadMin;
+      const returnMin = finishMin + drv;
+      const slaMin = slot === 1 ? (stop.day_sla_min ?? daySlaMin) : (stop.night_sla_min ?? nightSlaMin);
+      const lateMin = Math.max(0, finishMin - slaMin);
+      const lateCost = round2(lateMin * latePenaltyPerMin);
+      return {
+        depMin,
+        effSpeed: Math.round(effSpeed * 10) / 10,
+        drv,
+        arriveMin,
+        finishMin,
+        returnMin,
+        slaMin,
+        lateMin,
+        lateCost,
+        stopEtas: [{ stop_id: stop.id, arrive_min: arriveMin, finish_min: finishMin, sla_min: slaMin, late_min: lateMin }],
+      };
+    };
+
     const physics: PhysicsMeta = {
       vehicle_names: {
         '30T': config.large_name || '30T 干线重卡',
@@ -396,6 +447,19 @@ class BrowserScenarioStoreImpl {
       small_physics: smallPhys,
       distance_profile: 'custom',
       regime: config.scenario_regime,
+      time_rules: {
+        large_speed_kmh: largeSpeedKmh,
+        small_speed_kmh: smallSpeedKmh,
+        day_dep_min: dayDepMin,
+        night_dep_min: nightDepMin,
+        day_congestion: dayCong,
+        night_congestion: nightCong,
+        day_sla_min: daySlaMin,
+        night_sla_min: nightSlaMin,
+        return_curfew_min: returnCurfewMin,
+        late_penalty_per_min: latePenaltyPerMin,
+        stop_slas: stopSlas,
+      },
     };
 
     // Distance override lookup
@@ -468,8 +532,8 @@ class BrowserScenarioStoreImpl {
     const underUnit = Math.max(0, config.underload_unit_cost ?? 9);
     const overUnit = Math.max(0, config.overflow_unit_cost ?? 12);
 
-    // Helper: pick best single-stop fleet mix (with optional bidirectional swap)
-    const solveDirectStop = (stop: CustomStopSpec, cages: number, isTrough: boolean): TripPlanCandidate[] => {
+    // Helper: pick best single-stop fleet mix (with optional bidirectional swap + fast-truck SLA rescue!)
+    const solveDirectStop = (stop: CustomStopSpec, cages: number, isTrough: boolean, slot: 1 | 2): TripPlanCandidate[] => {
       const types: Array<'30T' | '14T'> = allowSwap ? ['30T', '14T'] : [stop.vehicle_type];
       let bestCost = Infinity;
       let bestTrips: TripPlanCandidate[] = [];
@@ -565,7 +629,8 @@ class BrowserScenarioStoreImpl {
               underThr,
               underUnit
             );
-            cost += tripCost + underloadCost + (underloadCost > 0 ? protBonus : 0);
+            const tm = evalDirectTiming(stop, k, slot);
+            cost += tripCost + underloadCost + tm.lateCost + (underloadCost > 0 ? protBonus : 0);
             trips.push({
               kind: k,
               km: stop.distance_km,
@@ -578,6 +643,12 @@ class BrowserScenarioStoreImpl {
               isOutside: false,
               isSerial: false,
               nominalType: stop.vehicle_type,
+              depMin: tm.depMin,
+              stopEtas: tm.stopEtas,
+              returnMin: tm.returnMin,
+              lateMin: tm.lateMin,
+              lateCost: tm.lateCost,
+              speedKmh: tm.effSpeed,
             });
           }
           if (!Number.isFinite(cost)) continue;
@@ -595,7 +666,8 @@ class BrowserScenarioStoreImpl {
                 take,
                 overUnit
               );
-              cost += tripCost + overflowCost;
+              const tm = evalDirectTiming(stop, stop.vehicle_type, slot);
+              cost += tripCost + overflowCost + tm.lateCost;
               trips.push({
                 kind: stop.vehicle_type,
                 km: stop.distance_km,
@@ -608,6 +680,12 @@ class BrowserScenarioStoreImpl {
                 isOutside: true,
                 isSerial: false,
                 nominalType: stop.vehicle_type,
+                depMin: tm.depMin,
+                stopEtas: tm.stopEtas,
+                returnMin: tm.returnMin,
+                lateMin: tm.lateMin,
+                lateCost: tm.lateCost,
+                speedKmh: tm.effSpeed,
               });
             }
           }
@@ -622,6 +700,7 @@ class BrowserScenarioStoreImpl {
       if (!bestTrips.length && types.length) {
         const k = stop.vehicle_type;
         const { tripCost, overflowCost } = calcOutsideCost(stop.distance_km, rateMap[k], minMap[k], outMult, cages, overUnit);
+        const tm = evalDirectTiming(stop, k, slot);
         return [
           {
             kind: k,
@@ -635,26 +714,33 @@ class BrowserScenarioStoreImpl {
             isOutside: true,
             isSerial: false,
             nominalType: k,
+            depMin: tm.depMin,
+            stopEtas: tm.stopEtas,
+            returnMin: tm.returnMin,
+            lateMin: tm.lateMin,
+            lateCost: tm.lateCost,
+            speedKmh: tm.effSpeed,
           },
         ];
       }
       return bestTrips;
     };
 
-    // Helper: consolidate small/underloaded stops into 2-stop or 3-stop serial routes
+    // Helper: consolidate small/underloaded stops into 2-stop serial routes (strictly honoring SLA!)
     const solveHubSlotOpt = (
       activeStops: Array<{ stop: CustomStopSpec; cages: number }>,
-      isTrough: boolean
+      isTrough: boolean,
+      slot: 1 | 2
     ): TripPlanCandidate[] => {
       if (!allowConsol || activeStops.length < 2) {
-        return activeStops.flatMap(({ stop, cages }) => solveDirectStop(stop, cages, isTrough));
+        return activeStops.flatMap(({ stop, cages }) => solveDirectStop(stop, cages, isTrough, slot));
       }
 
       // First compute baseline direct cost for each stop individually
       const soloMap = new Map<string, { trips: TripPlanCandidate[]; cost: number }>();
       for (const item of activeStops) {
-        const trips = solveDirectStop(item.stop, item.cages, isTrough);
-        const cost = trips.reduce((s, t) => s + t.tripCost + t.underloadCost + t.overflowCost, 0);
+        const trips = solveDirectStop(item.stop, item.cages, isTrough, slot);
+        const cost = trips.reduce((s, t) => s + t.tripCost + t.underloadCost + t.overflowCost + t.lateCost, 0);
         soloMap.set(item.stop.id, { trips, cost });
       }
 
@@ -691,14 +777,23 @@ class BrowserScenarioStoreImpl {
               [itemB.stop, itemA.stop],
             ];
             for (const [first, second] of orders) {
+              const depMin = slot === 1 ? dayDepMin : nightDepMin;
+              const effSpd = Math.max(25, (kind === '14T' ? smallSpeedKmh : largeSpeedKmh) * (slot === 1 ? dayCong : nightCong));
               const leg1 = first.distance_km;
               const leg2 = legKmBetween(first, second);
-              const d1 = driveMin(leg1, speedKmh);
-              const d2 = driveMin(leg2, speedKmh);
-              const d2Direct = driveMin(second.distance_km, speedKmh);
+              const d1 = driveMin(leg1, effSpd);
+              const d2 = driveMin(leg2, effSpd);
+              const d2Direct = driveMin(second.distance_km, effSpd);
               const extra = d1 + unloadMin + d2 - d2Direct;
-              const backOff = d1 + unloadMin + d2 + unloadMin + d2Direct;
-              if (extra > maxExtra || 840 + backOff > 1440) continue;
+              const arr1 = depMin + d1;
+              const fin1 = arr1 + unloadMin;
+              const arr2 = fin1 + d2;
+              const fin2 = arr2 + unloadMin;
+              const returnMin = fin2 + d2Direct;
+              const sla1 = slot === 1 ? (first.day_sla_min ?? daySlaMin) : (first.night_sla_min ?? nightSlaMin);
+              const sla2 = slot === 1 ? (second.day_sla_min ?? daySlaMin) : (second.night_sla_min ?? nightSlaMin);
+              // HARD SLA GUARD: forbid any serial consolidation that breaches either stop's deadline or curfew!
+              if (extra > maxExtra || fin1 > sla1 || fin2 > sla2 || returnMin > returnCurfewMin) continue;
 
               const km = leg1 + leg2;
               const { tripCost, underloadCost } = calcOwnCost(
@@ -725,6 +820,15 @@ class BrowserScenarioStoreImpl {
                   isOutside: false,
                   isSerial: true,
                   nominalType: first.vehicle_type,
+                  depMin,
+                  stopEtas: [
+                    { stop_id: first.id, arrive_min: arr1, finish_min: fin1, sla_min: sla1, late_min: 0 },
+                    { stop_id: second.id, arrive_min: arr2, finish_min: fin2, sla_min: sla2, late_min: 0 },
+                  ],
+                  returnMin,
+                  lateMin: 0,
+                  lateCost: 0,
+                  speedKmh: Math.round(effSpd * 10) / 10,
                 };
               }
             }
@@ -863,6 +967,7 @@ class BrowserScenarioStoreImpl {
             baseFuel += ((stop.distance_km * 2) * fuelMap[k]) / 100;
             baseTripsCount += 1;
 
+            const bTm = evalDirectTiming(stop, k, slot);
             dayBaseTrips.push({
               id: `B-${baseSeq++}`,
               day: d,
@@ -882,6 +987,12 @@ class BrowserScenarioStoreImpl {
               overflow_cost: 0,
               category: 'direct',
               swap_dir: 'none',
+              dep_min: bTm.depMin,
+              stop_etas: bTm.stopEtas,
+              return_min: bTm.returnMin,
+              late_min: bTm.lateMin,
+              late_cost: bTm.lateCost,
+              speed_kmh: bTm.effSpeed,
             });
 
             if (ovf > 0) {
@@ -918,13 +1029,19 @@ class BrowserScenarioStoreImpl {
                   overflow_cost: oc.overflowCost,
                   category: 'outside',
                   swap_dir: 'none',
+                  dep_min: bTm.depMin,
+                  stop_etas: bTm.stopEtas,
+                  return_min: bTm.returnMin,
+                  late_min: bTm.lateMin,
+                  late_cost: bTm.lateCost,
+                  speed_kmh: bTm.effSpeed,
                 });
               }
             }
           }
 
           // 2. Optimized plan
-          const optCandidates = solveHubSlotOpt(activeStops, isTrough);
+          const optCandidates = solveHubSlotOpt(activeStops, isTrough, slot);
           for (const c of optCandidates) {
             let vehId = '';
             if (!c.isOutside) {
@@ -1016,6 +1133,12 @@ class BrowserScenarioStoreImpl {
               overflow_cost: c.overflowCost,
               category,
               swap_dir: swapDir,
+              dep_min: c.depMin,
+              stop_etas: c.stopEtas,
+              return_min: c.returnMin,
+              late_min: c.lateMin,
+              late_cost: c.lateCost,
+              speed_kmh: c.speedKmh,
             });
           }
         }
@@ -1172,6 +1295,14 @@ class BrowserScenarioStoreImpl {
     fleet.scenario_id = id;
     fleet.scenario_label = lbl;
 
+    let onTimeCagesAll = 0;
+    for (let d = 1; d <= days; d++) {
+      for (const tr of optTripsByDay[d] ?? []) {
+        if ((tr.late_min ?? 0) === 0) onTimeCagesAll += tr.cages;
+      }
+    }
+    const onTimeRateReal = optCages > 0 ? round2(onTimeCagesAll / optCages) : 1.0;
+
     const wallSec = round2(Math.max(0.05, (performance.now() - t0) / 1000));
     const card: ScenarioCard = {
       id,
@@ -1193,7 +1324,7 @@ class BrowserScenarioStoreImpl {
       up_swaps: optUpSwaps,
       total_swaps: optDownSwaps + optUpSwaps,
       audit_passed: true,
-      on_time_rate: 1.0,
+      on_time_rate: onTimeRateReal,
       days,
       has_paired_baseline: true,
       paired_baseline_total: baseCostSum.total,

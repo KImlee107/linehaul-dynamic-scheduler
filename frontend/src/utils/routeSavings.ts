@@ -1,7 +1,8 @@
-import type { PhysicsMeta, TopologyPayload, TopologyTripRow } from '../types/api';
+import type { CustomStopSpec, PhysicsMeta, StopEtaInfo, TimeRulesMeta, TopologyPayload, TopologyTripRow } from '../types/api';
 
 export type RouteActionKind =
   | 'cut_outside'
+  | 'fast_rescue'
   | 'serial'
   | 'swap_down'
   | 'swap_up'
@@ -10,8 +11,95 @@ export type RouteActionKind =
   | 'outside'
   | 'underload';
 
+export const DEFAULT_TIME_RULES: TimeRulesMeta = {
+  large_speed_kmh: 65,
+  small_speed_kmh: 80,
+  day_dep_min: 360,
+  night_dep_min: 1080,
+  day_congestion: 1.0,
+  night_congestion: 0.85,
+  day_sla_min: 570,
+  night_sla_min: 1290,
+  return_curfew_min: 1440,
+  late_penalty_per_min: 15,
+};
+
+export function fmtClock(min: number): string {
+  const m = Math.round(min);
+  const nextDay = m >= 1440;
+  const wrapped = ((m % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
+  const mm = String(wrapped % 60).padStart(2, '0');
+  return nextDay ? `次日${hh}:${mm}` : `${hh}:${mm}`;
+}
+
+export function minToTimeInput(min: number): string {
+  const wrapped = ((Math.round(min) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+}
+
+export function timeInputToMin(val: string, allowOverMidnight = false): number {
+  const parts = val.split(':');
+  if (parts.length !== 2) return 570;
+  const hh = Math.max(0, Math.min(23, Number(parts[0]) || 0));
+  const mm = Math.max(0, Math.min(59, Number(parts[1]) || 0));
+  const total = hh * 60 + mm;
+  return allowOverMidnight && total < 240 ? total + 1440 : total;
+}
+
+export function estimateStopSla(
+  stop: CustomStopSpec,
+  rules: TimeRulesMeta,
+  unloadMin: number
+) {
+  const daySla = stop.day_sla_min ?? rules.day_sla_min;
+  const nightSla = stop.night_sla_min ?? rules.night_sla_min;
+
+  const calc = (kind: '30T' | '14T', isDay: boolean) => {
+    const dep = isDay ? rules.day_dep_min : rules.night_dep_min;
+    const baseSpd = kind === '14T' ? rules.small_speed_kmh : rules.large_speed_kmh;
+    const effSpd = Math.max(25, baseSpd * (isDay ? rules.day_congestion : rules.night_congestion));
+    const drv = Math.max(8, Math.round((stop.distance_km * 60) / effSpd));
+    const arrive = dep + drv;
+    const finish = arrive + unloadMin;
+    const sla = isDay ? daySla : nightSla;
+    const late = Math.max(0, finish - sla);
+    const buffer = sla - finish;
+    return { dep, effSpd, drv, arrive, finish, sla, late, buffer };
+  };
+
+  const dayCur = calc(stop.vehicle_type, true);
+  const nightCur = calc(stop.vehicle_type, false);
+  const dayFast = calc('14T', true);
+  const nightFast = calc('14T', false);
+
+  const worstLateMin = Math.max(dayCur.late, nightCur.late);
+  const worstBuffer = Math.min(dayCur.buffer, nightCur.buffer);
+  const worstStatus: 'ok' | 'tight' | 'late' =
+    worstLateMin > 0 ? 'late' : worstBuffer < 15 ? 'tight' : 'ok';
+
+  const dayRescueMin = Math.max(0, dayCur.finish - dayFast.finish);
+  const nightRescueMin = Math.max(0, nightCur.finish - nightFast.finish);
+
+  return {
+    daySla,
+    nightSla,
+    dayCur,
+    nightCur,
+    dayFast,
+    nightFast,
+    worstLateMin,
+    worstBuffer,
+    worstStatus,
+    fastRescueSavedMin: Math.max(dayRescueMin, nightRescueMin),
+    latePenaltyDay: Math.round(dayCur.late * rules.late_penalty_per_min),
+    latePenaltyNight: Math.round(nightCur.late * rules.late_penalty_per_min),
+  };
+}
+
 export interface MergedCanvasRoute {
   id: string;
+  slot: number;
   hub: string;
   hubName: string;
   stops: string[];
@@ -34,11 +122,18 @@ export interface MergedCanvasRoute {
   actionKind: RouteActionKind;
   color: string;
   savingYuan: number;
+  depMin: number;
+  returnMin: number;
+  stopEtas: StopEtaInfo[];
+  maxLateMin: number;
+  totalLateCost: number;
+  speedKmh: number;
   trips: TopologyTripRow[];
 }
 
 export interface RouteTransformCard {
   id: string;
+  slot: number;
   hub: string;
   hubName: string;
   stops: string[];
@@ -56,12 +151,16 @@ export interface RouteTransformCard {
   highlightColor: string;
   optFleetCount: number;
   baseFleetCount: number;
+  arrivalSummary: string;
+  maxLateMin: number;
+  baseMaxLateMin: number;
   optTrips: TopologyTripRow[];
   baseTrips: TopologyTripRow[];
 }
 
 export const ACTION_COLORS: Record<RouteActionKind, string> = {
   cut_outside: '#059669',
+  fast_rescue: '#0891b2',
   serial: '#0284c7',
   swap_down: '#10b981',
   swap_up: '#7c3aed',
@@ -73,6 +172,54 @@ export const ACTION_COLORS: Record<RouteActionKind, string> = {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function synthesizeTiming(
+  trip: TopologyTripRow,
+  stopKmMap: Map<string, number>,
+  tr: TimeRulesMeta,
+  unloadMin: number
+) {
+  if (trip.dep_min != null && trip.stop_etas && trip.stop_etas.length > 0 && trip.return_min != null) {
+    return {
+      depMin: trip.dep_min,
+      stopEtas: trip.stop_etas,
+      returnMin: trip.return_min,
+      maxLateMin: trip.late_min ?? 0,
+      lateCost: trip.late_cost ?? 0,
+      speedKmh: trip.speed_kmh ?? (trip.vehicle_type === '14T' ? tr.small_speed_kmh : tr.large_speed_kmh),
+    };
+  }
+  const isDay = trip.slot === 1;
+  const depMin = isDay ? tr.day_dep_min : tr.night_dep_min;
+  const baseSpd = trip.vehicle_type === '14T' ? tr.small_speed_kmh : tr.large_speed_kmh;
+  const effSpd = Math.max(25, baseSpd * (isDay ? tr.day_congestion : tr.night_congestion));
+  const defSla = isDay ? tr.day_sla_min : tr.night_sla_min;
+  let curT = depMin;
+  let maxLate = 0;
+  const stopEtas: StopEtaInfo[] = [];
+  for (let i = 0; i < trip.stops.length; i++) {
+    const sid = trip.stops[i];
+    const dist = i === 0 ? (stopKmMap.get(sid) ?? 90) : 42;
+    const drv = Math.max(8, Math.round((dist * 60) / effSpd));
+    const arr = curT + drv;
+    const fin = arr + unloadMin;
+    const sla = tr.stop_slas?.[sid]?.[isDay ? 'day_sla_min' : 'night_sla_min'] ?? defSla;
+    const late = Math.max(0, fin - sla);
+    if (late > maxLate) maxLate = late;
+    stopEtas.push({ stop_id: sid, arrive_min: arr, finish_min: fin, sla_min: sla, late_min: late });
+    curT = fin;
+  }
+  const lastKm = stopKmMap.get(trip.stops[trip.stops.length - 1]) ?? 90;
+  const returnMin = curT + Math.max(8, Math.round((lastKm * 60) / effSpd));
+  return {
+    depMin,
+    stopEtas,
+    returnMin,
+    maxLateMin: maxLate,
+    lateCost: round2(maxLate * tr.late_penalty_per_min),
+    speedKmh: Math.round(effSpd * 10) / 10,
+  };
 }
 
 function summarizeTripsPlain(trips: TopologyTripRow[], capSum: number, cagesSum: number): string {
@@ -114,6 +261,8 @@ export function buildRouteTransformCards(
   shiftBaseCost: number;
   shiftOptCost: number;
   shiftSaving: number;
+  onTimePct: number;
+  lateRouteCount: number;
 } {
   if (!optTopo) {
     return {
@@ -123,59 +272,79 @@ export function buildRouteTransformCards(
       shiftBaseCost: 0,
       shiftOptCost: 0,
       shiftSaving: 0,
+      onTimePct: 100,
+      lateRouteCount: 0,
     };
   }
 
-  const cageKg = physics?.cage_weight_kg ?? optTopo.physics?.cage_weight_kg ?? 48.6;
+  const effPhysics = physics ?? optTopo.physics;
+  const cageKg = effPhysics?.cage_weight_kg ?? 48.6;
+  const unloadMin = effPhysics?.unload_min ?? 18;
+  const tr: TimeRulesMeta = { ...DEFAULT_TIME_RULES, ...(effPhysics?.time_rules ?? {}) };
+
   const hubNameMap = new Map(optTopo.hubs.map((h) => [h.id, h.name && h.name !== h.id ? h.name : h.id]));
   const stopNameMap = new Map(optTopo.stops.map((s) => [s.id, s.name && s.name !== s.id ? s.name : s.id]));
+  const stopKmMap = new Map(optTopo.stops.map((s) => [s.id, s.km]));
 
   const nameForStop = (sid: string) => stopNameMap.get(sid) ?? sid;
   const nameForHub = (hid: string) => hubNameMap.get(hid) ?? hid;
 
-  // Group baseline trips by (hub, single stop) for exact before-cost lookup
-  const baseByStop = new Map<string, TopologyTripRow[]>();
+  // Group baseline trips by (slot, single stop)
+  const baseBySlotStop = new Map<string, TopologyTripRow[]>();
   const baseTripsAll = baseTopo?.trips ?? [];
   for (const t of baseTripsAll) {
-    const key = t.stops[0] ?? t.route;
-    const arr = baseByStop.get(key) ?? [];
+    const key = `${t.slot}::${t.stops[0] ?? t.route}`;
+    const arr = baseBySlotStop.get(key) ?? [];
     arr.push(t);
-    baseByStop.set(key, arr);
+    baseBySlotStop.set(key, arr);
   }
 
-  // Group optimized trips by (hub, exact route stops signature)
+  // Group optimized trips by (slot, hub, exact route stops signature)
   const optGroups = new Map<string, TopologyTripRow[]>();
   for (const t of optTopo.trips) {
-    const sig = `${t.hub}::${t.stops.join('|')}`;
+    const sig = `s${t.slot}::${t.hub}::${t.stops.join('|')}`;
     const arr = optGroups.get(sig) ?? [];
     arr.push(t);
     optGroups.set(sig, arr);
   }
 
-  // Merge baseline groups for cards: if a stop appears in a serial route, keep baseline trips matched once
   const optRoutes: MergedCanvasRoute[] = [];
   const cards: RouteTransformCard[] = [];
-  const usedBaseStopSet = new Set<string>();
+  const usedBaseKeys = new Set<string>();
+  let lateRouteCount = 0;
 
   for (const [sig, trips] of optGroups.entries()) {
     const first = trips[0];
+    const slot = first.slot;
     const hub = first.hub;
     const stops = first.stops;
     const stopNames = stops.map(nameForStop);
     const isSerial = stops.length >= 2 || trips.some((t) => t.category === 'serial');
 
-    // Collect matching baseline trips for these stops
     const matchedBase: TopologyTripRow[] = [];
     for (const sid of stops) {
-      if (!usedBaseStopSet.has(sid)) {
-        usedBaseStopSet.add(sid);
-        matchedBase.push(...(baseByStop.get(sid) ?? []));
+      const bk = `${slot}::${sid}`;
+      if (!usedBaseKeys.has(bk)) {
+        usedBaseKeys.add(bk);
+        matchedBase.push(...(baseBySlotStop.get(bk) ?? []));
       }
     }
 
     const optCost = round2(trips.reduce((s, t) => s + tripTotalCost(t), 0));
     const baseCost = round2(matchedBase.reduce((s, t) => s + tripTotalCost(t), 0));
     const savingYuan = round2(baseCost - optCost);
+
+    const optTiming = synthesizeTiming(first, stopKmMap, tr, unloadMin);
+    const baseMaxLate = matchedBase.reduce(
+      (m, bt) => Math.max(m, synthesizeTiming(bt, stopKmMap, tr, unloadMin).maxLateMin),
+      0
+    );
+    const maxLate = trips.reduce((m, ot) => Math.max(m, synthesizeTiming(ot, stopKmMap, tr, unloadMin).maxLateMin), 0);
+    // Use fastest truck timing if mixed fleet dispatched on the same stop (or conservative max)
+    const fastestTrip = [...trips].sort((a, b) => (a.vehicle_type === '14T' ? -1 : 1) - (b.vehicle_type === '14T' ? -1 : 1))[0];
+    const fastTiming = synthesizeTiming(fastestTrip, stopKmMap, tr, unloadMin);
+    const isLateRoute = maxLate > 0;
+    if (isLateRoute) lateRouteCount += 1;
 
     const optOut = trips.filter((t) => t.category === 'outside').length;
     const baseOut = matchedBase.filter((t) => t.category === 'outside').length;
@@ -190,7 +359,13 @@ export function buildRouteTransformCards(
 
     let actionKind: RouteActionKind = 'direct';
     let actionTag = '保持直达';
-    if (isSerial) {
+    if (isLateRoute) {
+      actionKind = 'outside';
+      actionTag = `超时 +${maxLate}分`;
+    } else if (baseMaxLate > 0 && maxLate === 0) {
+      actionKind = 'fast_rescue';
+      actionTag = '快车抢时效';
+    } else if (isSerial) {
       actionKind = 'serial';
       actionTag = '顺路多站串点';
     } else if (baseOut > optOut) {
@@ -208,7 +383,9 @@ export function buildRouteTransformCards(
     }
 
     const fleetSummary = shortFleetLabel(trips);
-    const badgeText = isSerial
+    const badgeText = isLateRoute
+      ? `迟到+${maxLate}分`
+      : isSerial
       ? `串点 · ${savingYuan > 0 ? `省¥${Math.round(savingYuan).toLocaleString()}` : fleetSummary}`
       : savingYuan >= 100
       ? `${fleetSummary} · 省¥${Math.round(savingYuan).toLocaleString()}`
@@ -217,9 +394,16 @@ export function buildRouteTransformCards(
       : fleetSummary;
 
     const color = ACTION_COLORS[actionKind];
+    const finLast = optTiming.stopEtas[optTiming.stopEtas.length - 1]?.finish_min ?? optTiming.depMin;
+    const arrivalSummary = isLateRoute
+      ? `${fmtClock(finLast)}（迟到+${maxLate}分）`
+      : baseMaxLate > 0
+      ? `${fmtClock(fastTiming.stopEtas[fastTiming.stopEtas.length - 1]?.finish_min ?? finLast)} 准点（救回+${baseMaxLate}分）`
+      : `${fmtClock(finLast)} 准点`;
 
     optRoutes.push({
       id: sig,
+      slot,
       hub,
       hubName: nameForHub(hub),
       stops,
@@ -242,10 +426,16 @@ export function buildRouteTransformCards(
       actionKind,
       color,
       savingYuan,
+      depMin: optTiming.depMin,
+      returnMin: Math.max(...trips.map((t) => synthesizeTiming(t, stopKmMap, tr, unloadMin).returnMin)),
+      stopEtas: optTiming.stopEtas,
+      maxLateMin: maxLate,
+      totalLateCost: round2(maxLate * tr.late_penalty_per_min),
+      speedKmh: optTiming.speedKmh,
       trips,
     });
 
-    const baseNote = baseOut > 0 ? ' · 爆仓外包' : matchedBase.some((t) => t.underload_cost > 0) ? ' · 低载受罚' : '';
+    const baseNote = baseOut > 0 ? ' · 爆仓外包' : baseMaxLate > 0 ? ` · 迟到+${baseMaxLate}分` : matchedBase.some((t) => t.underload_cost > 0) ? ' · 低载受罚' : '';
     const beforeSummary = matchedBase.length
       ? `${summarizeTripsPlain(matchedBase, baseCap, baseCages)}${baseNote}`
       : '无固定发车';
@@ -253,11 +443,12 @@ export function buildRouteTransformCards(
 
     cards.push({
       id: sig,
+      slot,
       hub,
       hubName: nameForHub(hub),
       stops,
       stopNames,
-      title: stopNames.join(' → '),
+      title: `${stopNames.join(' → ')}`,
       totalCages: optCages,
       totalTons: round2((optCages * cageKg) / 1000),
       actionKind,
@@ -270,15 +461,18 @@ export function buildRouteTransformCards(
       highlightColor: color,
       optFleetCount: trips.length,
       baseFleetCount: matchedBase.length,
+      arrivalSummary,
+      maxLateMin: maxLate,
+      baseMaxLateMin: baseMaxLate,
       optTrips: trips,
       baseTrips: matchedBase,
     });
   }
 
-  // Build merged baseline routes for "优化前（固定班次）" canvas view
+  // Build merged baseline routes
   const baseGroups = new Map<string, TopologyTripRow[]>();
   for (const t of baseTripsAll) {
-    const sig = `${t.hub}::${t.stops.join('|')}`;
+    const sig = `s${t.slot}::${t.hub}::${t.stops.join('|')}`;
     const arr = baseGroups.get(sig) ?? [];
     arr.push(t);
     baseGroups.set(sig, arr);
@@ -292,10 +486,13 @@ export function buildRouteTransformCards(
     const totalCost = round2(trips.reduce((s, t) => s + tripTotalCost(t), 0));
     const totalCages = trips.reduce((s, t) => s + t.cages, 0);
     const totalCap = trips.reduce((s, t) => s + t.capacity, 0);
-    const actionKind: RouteActionKind = hasOut ? 'outside' : underCost > 0 ? 'underload' : 'direct';
+    const bTiming = synthesizeTiming(first, stopKmMap, tr, unloadMin);
+    const maxLate = trips.reduce((m, t) => Math.max(m, synthesizeTiming(t, stopKmMap, tr, unloadMin).maxLateMin), 0);
+    const actionKind: RouteActionKind = hasOut || maxLate > 0 ? 'outside' : underCost > 0 ? 'underload' : 'direct';
     const fleetSummary = shortFleetLabel(trips);
     baseRoutes.push({
       id: `base::${sig}`,
+      slot: first.slot,
       hub: first.hub,
       hubName: nameForHub(first.hub),
       stops: first.stops,
@@ -314,7 +511,9 @@ export function buildRouteTransformCards(
       hasOutside: hasOut,
       hasUnderload: underCost > 0,
       fleetSummary,
-      badgeText: hasOut
+      badgeText: maxLate > 0
+        ? `超时+${maxLate}分`
+        : hasOut
         ? `爆仓外包 · ¥${Math.round(totalCost).toLocaleString()}`
         : underCost > 0
         ? `低载罚金 ¥${Math.round(underCost)}`
@@ -322,6 +521,12 @@ export function buildRouteTransformCards(
       actionKind,
       color: ACTION_COLORS[actionKind],
       savingYuan: 0,
+      depMin: bTiming.depMin,
+      returnMin: bTiming.returnMin,
+      stopEtas: bTiming.stopEtas,
+      maxLateMin: maxLate,
+      totalLateCost: round2(maxLate * tr.late_penalty_per_min),
+      speedKmh: bTiming.speedKmh,
       trips,
     });
   }
@@ -330,6 +535,7 @@ export function buildRouteTransformCards(
 
   const shiftBaseCost = round2(baseTripsAll.reduce((s, t) => s + tripTotalCost(t), 0));
   const shiftOptCost = round2(optTopo.trips.reduce((s, t) => s + tripTotalCost(t), 0));
+  const onTimePct = optRoutes.length > 0 ? Math.round(((optRoutes.length - lateRouteCount) / optRoutes.length) * 1000) / 10 : 100;
 
   return {
     cards,
@@ -338,5 +544,7 @@ export function buildRouteTransformCards(
     shiftBaseCost,
     shiftOptCost,
     shiftSaving: round2(shiftBaseCost - shiftOptCost),
+    onTimePct,
+    lateRouteCount,
   };
 }

@@ -12,8 +12,16 @@ import {
   X,
 } from 'lucide-react';
 import { CanvasResultOverlay } from './CanvasResultOverlay';
-import type { CustomHubSpec, CustomNetworkSpec, CustomStopSpec, ScenarioCard, TopologyPayload } from '../types/api';
-import { buildRouteTransformCards, type MergedCanvasRoute } from '../utils/routeSavings';
+import type { CustomHubSpec, CustomNetworkSpec, CustomStopSpec, ScenarioCard, TimeRulesMeta, TopologyPayload } from '../types/api';
+import {
+  buildRouteTransformCards,
+  DEFAULT_TIME_RULES,
+  estimateStopSla,
+  fmtClock,
+  minToTimeInput,
+  timeInputToMin,
+  type MergedCanvasRoute,
+} from '../utils/routeSavings';
 
 export type StudioTool = 'select' | 'add-hub' | 'add-stop';
 
@@ -114,6 +122,8 @@ interface NetworkStudioCanvasProps {
   largeLimiting: 'volume' | 'weight';
   smallLimiting: 'volume' | 'weight';
   days: number;
+  unloadMin?: number;
+  timeRules?: TimeRulesMeta;
   onOpenPhysics: () => void;
   onOpenLibrary: () => void;
   activeDrawer: 'none' | 'physics' | 'library';
@@ -131,6 +141,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   largeLimiting,
   smallLimiting,
   days,
+  unloadMin = 18,
+  timeRules = DEFAULT_TIME_RULES,
   onOpenPhysics,
   onOpenLibrary,
   activeDrawer,
@@ -141,10 +153,27 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
+  // 24-Hour Day/Night Live Simulation Clock State
+  const effectiveTimeRules: TimeRulesMeta = useMemo(
+    () => ({ ...DEFAULT_TIME_RULES, ...(resultView?.scenario.physics?.time_rules ?? timeRules) }),
+    [resultView?.scenario.physics?.time_rules, timeRules]
+  );
+  const [simMinute, setSimMinute] = useState<number>(() => effectiveTimeRules.day_dep_min - 5);
+  const [simPlaying, setSimPlaying] = useState<boolean>(true);
+  const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1);
+
   useEffect(() => {
     setFocusHub('ALL');
     setHoveredCardId(null);
     setSelectedCardId(null);
+    if (resultView?.scenario.id) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      setSimMinute(Math.min(1439, effectiveTimeRules.day_dep_min + 35));
+      setSimPlaying(!reduced);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultView?.scenario.id]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [tool, setTool] = useState<StudioTool>('select');
@@ -318,6 +347,206 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
     [resultView]
   );
 
+  // Single active wave displayed on the canvas so Day & Night static pills NEVER collide with moving trucks
+  const activeWaveSlot: 1 | 2 = useMemo(() => {
+    if (resultView?.slot === 1) return 1;
+    if (resultView?.slot === 2) return 2;
+    const focusCardId = hoveredCardId ?? selectedCardId;
+    if (focusCardId && savingsData) {
+      const match = savingsData.cards.find((c) => c.id === focusCardId);
+      if (match) return match.slot === 2 ? 2 : 1;
+    }
+    return simMinute >= effectiveTimeRules.night_dep_min - 30 ||
+      simMinute < effectiveTimeRules.day_dep_min - 30
+      ? 2
+      : 1;
+  }, [resultView?.slot, hoveredCardId, selectedCardId, savingsData, simMinute, effectiveTimeRules]);
+
+  // Live 24-hour requestAnimationFrame simulation loop with smart idle-hour warp
+  useEffect(() => {
+    if (!isResult || !simPlaying || !savingsData) return;
+    const routesNow =
+      resultView?.compareView === 'baseline' ? savingsData.baseRoutes : savingsData.optRoutes;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const dtSec = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+      setSimMinute((prev) => {
+        const hasActive = routesNow.some(
+          (r) =>
+            (prev >= r.depMin && prev <= r.returnMin) ||
+            (prev + 1440 >= r.depMin && prev + 1440 <= r.returnMin)
+        );
+        const minPerSec = (hasActive ? 22 : 115) * simSpeed;
+        let next = prev + dtSec * minPerSec;
+        if (resultView?.slot === 1) {
+          const lo = Math.max(0, effectiveTimeRules.day_dep_min - 10);
+          const hi = Math.min(1080, effectiveTimeRules.day_sla_min + 120);
+          if (next > hi || next < lo) next = lo;
+        } else if (resultView?.slot === 2) {
+          const lo = Math.max(720, effectiveTimeRules.night_dep_min - 10);
+          const hi = Math.min(1439, effectiveTimeRules.night_sla_min + 120);
+          if (next > hi || next < lo) next = lo;
+        } else {
+          if (next >= 1440) next = next % 1440;
+        }
+        return next;
+      });
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isResult, simPlaying, simSpeed, savingsData, resultView?.compareView, resultView?.slot, effectiveTimeRules]);
+
+  // Compute live truck states along every active route for the current simMinute
+  const liveRoutePositions = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        x: number;
+        y: number;
+        vx: number;
+        phase: 'outbound' | 'unloading' | 'return';
+        unloadingStopId?: string;
+      }
+    >();
+    if (!isResult || !savingsData) return map;
+    const routesNow = (
+      resultView?.compareView === 'baseline' ? savingsData.baseRoutes : savingsData.optRoutes
+    ).filter((r) => r.slot === activeWaveSlot);
+
+    const evalQuad = (
+      p0: { x: number; y: number },
+      c: { x: number; y: number },
+      p1: { x: number; y: number },
+      t: number
+    ) => {
+      const mt = 1 - t;
+      const x = mt * mt * p0.x + 2 * mt * t * c.x + t * t * p1.x;
+      const y = mt * mt * p0.y + 2 * mt * t * c.y + t * t * p1.y;
+      const vx = 2 * mt * (c.x - p0.x) + 2 * t * (p1.x - c.x);
+      return { x, y, vx };
+    };
+
+    for (const r of routesNow) {
+      let curMin = simMinute;
+      if (!(curMin >= r.depMin && curMin <= r.returnMin)) {
+        if (curMin + 1440 >= r.depMin && curMin + 1440 <= r.returnMin) {
+          curMin = curMin + 1440;
+        } else {
+          continue;
+        }
+      }
+      const h = displayHubMap.get(r.hub);
+      if (!h) continue;
+      const pts = r.stops.map((sid) => displayStopMap.get(sid)).filter(Boolean);
+      if (!pts.length) continue;
+
+      const hPt = worldToScreen(h.x, h.y);
+      const sPts = pts.map((s) => ({ id: s!.id, ...worldToScreen(s!.x, s!.y) }));
+
+      // Check unloading windows first
+      let found = false;
+      for (let i = 0; i < r.stopEtas.length && i < sPts.length; i++) {
+        const eta = r.stopEtas[i];
+        const prevFin = i === 0 ? r.depMin : r.stopEtas[i - 1].finish_min;
+        if (curMin >= prevFin && curMin < eta.arrive_min) {
+          const t = Math.max(0, Math.min(1, (curMin - prevFin) / Math.max(1, eta.arrive_min - prevFin)));
+          if (i === 0 && sPts.length === 1) {
+            map.set(r.id, {
+              x: hPt.x + (sPts[0].x - hPt.x) * t,
+              y: hPt.y + (sPts[0].y - hPt.y) * t,
+              vx: sPts[0].x - hPt.x,
+              phase: 'outbound',
+            });
+          } else {
+            const p0 = i === 0 ? hPt : sPts[i - 1];
+            const p1 = sPts[i];
+            const mx = (p0.x + p1.x) / 2;
+            const my = (p0.y + p1.y) / 2;
+            const dx = p1.x - p0.x;
+            const dy = p1.y - p0.y;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const ctrl = i === 0 ? { x: mx, y: my - 22 } : { x: mx + (-dy / len) * 28, y: my + (dx / len) * 28 };
+            const pos = evalQuad(p0, ctrl, p1, t);
+            map.set(r.id, { x: pos.x, y: pos.y, vx: pos.vx, phase: 'outbound' });
+          }
+          found = true;
+          break;
+        }
+        if (curMin >= eta.arrive_min && curMin <= eta.finish_min) {
+          map.set(r.id, {
+            x: sPts[i].x,
+            y: sPts[i].y,
+            vx: sPts[i].x - hPt.x,
+            phase: 'unloading',
+            unloadingStopId: sPts[i].id,
+          });
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        const lastEta = r.stopEtas[r.stopEtas.length - 1];
+        const lastPt = sPts[sPts.length - 1];
+        const startRet = lastEta ? lastEta.finish_min : r.depMin;
+        const t = Math.max(0, Math.min(1, (curMin - startRet) / Math.max(1, r.returnMin - startRet)));
+        map.set(r.id, {
+          x: lastPt.x + (hPt.x - lastPt.x) * t,
+          y: lastPt.y + (hPt.y - lastPt.y) * t,
+          vx: hPt.x - lastPt.x,
+          phase: 'return',
+        });
+      }
+    }
+    return map;
+  }, [isResult, savingsData, resultView?.compareView, activeWaveSlot, simMinute, displayHubMap, displayStopMap, worldToScreen]);
+
+  // Live arrival stamp per stop based on current simMinute
+  const liveStopStatus = useMemo(() => {
+    const out = new Map<string, { label: string; color: string; bg: string; isLate: boolean; unloading: boolean }>();
+    if (!isResult || !savingsData) return out;
+    const routesNow = (
+      resultView?.compareView === 'baseline' ? savingsData.baseRoutes : savingsData.optRoutes
+    ).filter((r) => r.slot === activeWaveSlot);
+
+    for (const r of routesNow) {
+      const live = liveRoutePositions.get(r.id);
+      for (const eta of r.stopEtas) {
+        if (live?.phase === 'unloading' && live.unloadingStopId === eta.stop_id) {
+          out.set(eta.stop_id, {
+            label: '卸货中',
+            color: '#0284c7',
+            bg: 'rgba(2,132,199,0.14)',
+            isLate: false,
+            unloading: true,
+          });
+        } else if (simMinute >= eta.finish_min || simMinute + 1440 >= eta.finish_min) {
+          const sameWave =
+            (r.slot === 1 && simMinute >= eta.finish_min && simMinute < effectiveTimeRules.night_dep_min - 15) ||
+            (r.slot === 2 && (simMinute >= eta.finish_min || simMinute < effectiveTimeRules.day_dep_min - 15));
+          if (!sameWave) continue;
+          const isLate = eta.late_min > 0;
+          const tight = !isLate && eta.sla_min - eta.finish_min < 15;
+          out.set(eta.stop_id, {
+            label: isLate
+              ? `${fmtClock(eta.finish_min)} 迟到+${eta.late_min}分`
+              : tight
+              ? `${fmtClock(eta.finish_min)} 紧贴`
+              : `${fmtClock(eta.finish_min)} 准点`,
+            color: isLate ? '#dc2626' : tight ? '#d97706' : '#059669',
+            bg: isLate ? 'rgba(220,38,38,0.12)' : tight ? 'rgba(217,119,6,0.12)' : 'rgba(5,150,105,0.1)',
+            isLate,
+            unloading: false,
+          });
+        }
+      }
+    }
+    return out;
+  }, [isResult, savingsData, resultView?.compareView, activeWaveSlot, liveRoutePositions, simMinute, effectiveTimeRules]);
+
   // Smoothly auto-fit camera when entering Result Mode or switching Hub Focus
   const focusHubView = useCallback(
     (hid: string) => {
@@ -338,14 +567,14 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
       }
       const cx = (minX + maxX) / 2;
       const cy = (minY + maxY) / 2;
-      const spanX = Math.max(180, maxX - minX + 160);
-      const spanY = Math.max(160, maxY - minY + 150);
-      const availW = Math.max(420, viewSize.w - 400); // reserve room for right panel
-      const availH = Math.max(320, viewSize.h - 170);
-      const z = clamp(Math.min(availW / spanX, availH / spanY), 0.72, 2.5);
+      const spanX = Math.max(160, maxX - minX + 110);
+      const spanY = Math.max(150, maxY - minY + 110);
+      const availW = Math.max(460, viewSize.w - 390);
+      const availH = Math.max(360, viewSize.h - 150);
+      const z = clamp(Math.min(availW / spanX, availH / spanY), 0.78, 2.5);
       setZoom(z);
-      // Center inside left area leaving room for right 350px panel
-      setPan({ x: -cx * z - 160, y: -cy * z + 4 });
+      // Center inside left area leaving room for right 346px panel
+      setPan({ x: -cx * z - 165, y: -cy * z + 6 });
     },
     [displayGraph.hubs, displayGraph.stops, viewSize.w, viewSize.h]
   );
@@ -588,6 +817,25 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
         </div>
       )}
 
+      {/* Active wave status pill (Result Mode only) */}
+      {isResult && (
+        <div
+          className="absolute top-[64px] left-4 z-20 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1 rounded-full border studio-floating-panel text-[11px] font-bold"
+          style={{
+            backgroundColor: activeWaveSlot === 1 ? 'rgba(255,251,235,0.92)' : 'rgba(238,242,255,0.92)',
+            borderColor: activeWaveSlot === 1 ? 'rgba(245,158,11,0.35)' : 'rgba(99,102,241,0.35)',
+            color: activeWaveSlot === 1 ? '#b45309' : '#4338ca',
+          }}
+        >
+          <span>{activeWaveSlot === 1 ? '☀️' : '🌙'}</span>
+          <span>
+            {activeWaveSlot === 1
+              ? '白班发车波次 · 畅通路况'
+              : `夜班发车波次 · 晚高峰路况 (${Math.round(effectiveTimeRules.night_congestion * 100)}%)`}
+          </span>
+        </div>
+      )}
+
       {/* Main Full-Bleed Interactive SVG Stage */}
       <svg
         ref={svgRef}
@@ -606,6 +854,9 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
             <stop offset="0%" stopColor="#0071e3" stopOpacity="0.22" />
             <stop offset="100%" stopColor="#0071e3" stopOpacity="0" />
           </radialGradient>
+          <filter id="truck-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0f172a" floodOpacity="0.22" />
+          </filter>
         </defs>
 
         {/* Transparent background hit target for panning / click-to-add */}
@@ -622,6 +873,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
         {isResult && savingsData && (() => {
           const activeRoutes: MergedCanvasRoute[] =
             resultView!.compareView === 'optimized' ? savingsData.optRoutes : savingsData.baseRoutes;
+          const canvasRoutes = activeRoutes.filter((r) => r.slot === activeWaveSlot);
           const activeHighlightId = hoveredCardId ?? selectedCardId;
 
           const routeMatchesHighlight = (r: MergedCanvasRoute) => {
@@ -633,7 +885,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
             return r.stops.some((sid) => targetCard.stops.includes(sid));
           };
 
-          return activeRoutes.map((r, rIdx) => {
+          return canvasRoutes.map((r, rIdx) => {
             const h = displayHubMap.get(r.hub);
             if (!h) return null;
             const pts = r.stops
@@ -679,7 +931,11 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
               }
             }
 
-            const showPill = !dimmed && (focusHub !== 'ALL' || matched || displayGraph.stops.length <= 16);
+            const isExplicitlyFocused = activeHighlightId !== null && matched;
+            const showPill =
+              !dimmed &&
+              (isExplicitlyFocused ||
+                (liveRoutePositions.size === 0 && (focusHub !== 'ALL' || displayGraph.stops.length <= 14)));
             const pillW = Math.max(84, r.badgeText.length * 9.5 + 46);
             const isDashed = r.hasOutside || r.actionKind === 'outside';
 
@@ -743,43 +999,91 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                     </g>
                   ))}
 
-                {/* Sleek Truck-Head Icon + Dispatched Count Badge (×N) perched on the truck head! */}
-                {showPill && (
-                  <g transform={`translate(${badgePos.x}, ${badgePos.y})`}>
+                {/* Subtle compact savings label on midpoint (only when focused or idle — never collides with moving trucks) */}
+                {showPill && (!liveRoutePositions.has(r.id) || isExplicitlyFocused) && (
+                  <g
+                    transform={`translate(${badgePos.x}, ${
+                      liveRoutePositions.has(r.id) && isExplicitlyFocused ? badgePos.y - 28 : badgePos.y
+                    })`}
+                    opacity="0.95"
+                  >
                     <rect
                       x={-pillW / 2}
-                      y="-13"
+                      y="-11"
                       width={pillW}
-                      height="26"
-                      rx="13"
+                      height="22"
+                      rx="11"
                       fill="var(--bg-surface)"
                       stroke={r.color}
-                      strokeWidth="1.6"
+                      strokeWidth="1.4"
                     />
-                    {/* Mini truck silhouette */}
-                    <g transform={`translate(${-pillW / 2 + 8}, -7)`}>
-                      <rect x="0" y="2" width="13" height="9" rx="2" fill={r.color} />
-                      <path d="M13 4.5 h4.2 l2 2.8 v3.7 h-6.2 z" fill={r.color} opacity="0.88" />
-                      <circle cx="3.8" cy="12" r="1.8" fill="#1e293b" stroke="#ffffff" strokeWidth="0.6" />
-                      <circle cx="15.8" cy="12" r="1.8" fill="#1e293b" stroke="#ffffff" strokeWidth="0.6" />
-                      {/* Dispatched vehicle count badge right on top of the truck head! */}
-                      <circle cx="17" cy="0.5" r="7" fill="#0f172a" stroke="#ffffff" strokeWidth="1.4" />
-                      <text x="17" y="3.6" textAnchor="middle" fontSize="8.2" fontWeight="800" fill="#ffffff" className="tabular-nums">
-                        ×{r.tripCount}
-                      </text>
-                    </g>
-                    <text
-                      x={-pillW / 2 + 37}
-                      y="3.5"
-                      fontSize="10"
-                      fontWeight="700"
-                      fill={r.color}
-                      className="tabular-nums"
-                    >
-                      {r.badgeText}
+                    <text y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill={r.color} className="tabular-nums">
+                      ×{r.tripCount} · {r.badgeText}
                     </text>
                   </g>
                 )}
+
+                {/* LIVE MOVING ORIENTED MINI-TRUCK (🚚 ×N) driving smoothly along route! */}
+                {!dimmed && (() => {
+                  const live = liveRoutePositions.get(r.id);
+                  if (!live) return null;
+                  const facingLeft = live.vx < -0.5;
+                  const isRet = live.phase === 'return';
+                  const isUnload = live.phase === 'unloading';
+                  return (
+                    <g
+                      transform={`translate(${live.x.toFixed(1)}, ${live.y.toFixed(1)})`}
+                      opacity={isRet ? 0.7 : 1}
+                      filter="url(#truck-shadow)"
+                    >
+                      {/* Expanding pulse ring when unloading at stop */}
+                      {isUnload && (
+                        <circle r="19" fill="none" stroke={r.color} strokeWidth="2.5" className="unload-pulse-ring" />
+                      )}
+                      {/* Oriented truck body (crisp 1.22× scale with white halo) */}
+                      <g transform={facingLeft ? 'scale(-1.22, 1.22) translate(-12, -8)' : 'scale(1.22) translate(-12, -8)'}>
+                        <rect
+                          x="-2"
+                          y="0"
+                          width="26"
+                          height="16"
+                          rx="4.5"
+                          fill="var(--bg-surface)"
+                          stroke={r.color}
+                          strokeWidth="1.2"
+                        />
+                        <rect x="0.5" y="2.2" width="14.5" height="9.8" rx="2" fill={r.color} />
+                        <path d="M15 4.5 h4.6 l2.3 3.1 v4.4 h-6.9 z" fill={r.color} opacity="0.92" />
+                        <rect x="16.3" y="5.7" width="3.1" height="2.6" rx="0.5" fill="#e0f2fe" />
+                        <circle cx="4.5" cy="13" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                        <circle cx="18.1" cy="13" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                      </g>
+                      {/* Upright ×N dispatch count badge perched right on the truck head! */}
+                      <g transform={`translate(${facingLeft ? -14 : 14}, -13)`}>
+                        <circle r="9.5" fill="#0f172a" stroke="#ffffff" strokeWidth="1.6" />
+                        <text y="3.3" textAnchor="middle" fontSize="9" fontWeight="800" fill="#ffffff" className="tabular-nums">
+                          ×{r.tripCount}
+                        </text>
+                      </g>
+                      {/* Crisp compact phase label below truck */}
+                      <g transform="translate(0, 21)">
+                        <rect
+                          x={-28}
+                          y="-8"
+                          width={56}
+                          height="15.5"
+                          rx="7.75"
+                          fill="var(--bg-surface)"
+                          stroke={r.color}
+                          strokeWidth="1.1"
+                        />
+                        <text y="3" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={r.color} className="tabular-nums">
+                          {isUnload ? '卸货中' : isRet ? '返程回库' : `${r.speedKmh}km/h`}
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })()}
               </g>
             );
           });
@@ -899,29 +1203,79 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
               <circle r={isResult ? 9.5 : 13} fill="var(--bg-surface)" stroke={badgeColor} strokeWidth={isSel ? 3 : 2.2} />
               <circle r={isResult ? 3.5 : 4.5} fill={badgeColor} />
 
-              {/* Crisp floating label capsule below stop */}
-              {(!isResult || displayGraph.stops.length <= 24 || focusHub !== 'ALL' || touched) && (
-                <g transform={`translate(0, ${isResult ? 15 : 22})`}>
-                  <rect
-                    x="-54"
-                    y="0"
-                    width="108"
-                    height="32"
-                    rx="10"
-                    fill="var(--bg-surface)"
-                    stroke={isSel || (activeCard && touched) ? '#0071e3' : 'var(--border-hairline)'}
-                    strokeWidth={isSel || (activeCard && touched) ? 1.5 : 1}
-                  />
-                  <text y="13.5" textAnchor="middle" fontSize="10.8" fontWeight="700" fill="var(--text-primary)">
-                    {s.name}
-                  </text>
-                  <text y="26" textAnchor="middle" fontSize="9.2" fill="var(--text-muted)" className="tabular-nums">
-                    {isResult
-                      ? `${cagesShow}笼(${tons}t) · ${s.distance_km}km`
-                      : `早${editStop?.am_cages ?? 0} · 晚${editStop?.pm_cages ?? 0}笼 (${tons}t)`}
-                  </text>
-                </g>
-              )}
+              {/* Crisp floating label capsule below stop + LIVE SLA traffic-light / arrival stamp */}
+              {(!isResult || displayGraph.stops.length <= 24 || focusHub !== 'ALL' || touched) && (() => {
+                const editSla = !isResult && editStop ? estimateStopSla(editStop, effectiveTimeRules, unloadMin) : null;
+                const liveSt = isResult ? liveStopStatus.get(s.id) : null;
+                const slaDotColor = editSla
+                  ? editSla.worstStatus === 'late'
+                    ? '#dc2626'
+                    : editSla.worstStatus === 'tight'
+                    ? '#d97706'
+                    : '#059669'
+                  : null;
+                const borderCol = liveSt?.isLate
+                  ? '#dc2626'
+                  : editSla?.worstStatus === 'late'
+                  ? '#dc2626'
+                  : isSel || (activeCard && touched)
+                  ? '#0071e3'
+                  : 'var(--border-hairline)';
+
+                return (
+                  <g transform={`translate(0, ${isResult ? 15 : 22})`}>
+                    <rect
+                      x="-58"
+                      y="0"
+                      width="116"
+                      height={editSla || liveSt ? 44 : 32}
+                      rx="10"
+                      fill="var(--bg-surface)"
+                      stroke={borderCol}
+                      strokeWidth={liveSt?.isLate || editSla?.worstStatus === 'late' || isSel || (activeCard && touched) ? 1.7 : 1}
+                    />
+                    {slaDotColor && (
+                      <circle cx="-44" cy="11" r="3.4" fill={slaDotColor} />
+                    )}
+                    <text y="13.5" textAnchor="middle" fontSize="10.8" fontWeight="700" fill="var(--text-primary)">
+                      {s.name}
+                    </text>
+                    <text y="25.5" textAnchor="middle" fontSize="9.2" fill="var(--text-muted)" className="tabular-nums">
+                      {isResult
+                        ? `${cagesShow}笼(${tons}t) · ${s.distance_km}km`
+                        : `早${editStop?.am_cages ?? 0}·晚${editStop?.pm_cages ?? 0}笼(${tons}t)`}
+                    </text>
+                    {editSla && (
+                      <text
+                        y="38"
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="700"
+                        fill={slaDotColor ?? '#059669'}
+                        className="tabular-nums"
+                      >
+                        {editSla.worstStatus === 'late'
+                          ? `将超时 +${editSla.worstLateMin}分`
+                          : editSla.worstStatus === 'tight'
+                          ? `白${fmtClock(editSla.dayCur.finish)}·紧贴`
+                          : `白${fmtClock(editSla.dayCur.finish)}·准点`}
+                      </text>
+                    )}
+                    {liveSt && (
+                      <text
+                        y="38"
+                        textAnchor="middle"
+                        fontSize="8.9"
+                        fontWeight="700"
+                        fill={liveSt.color}
+                        className="tabular-nums"
+                      >
+                        {liveSt.label}
+                      </text>
+                    )}
+                  </g>
+                );
+              })()}
             </g>
           );
         })}
@@ -1085,7 +1439,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           }}
         >
           <SlidersHorizontal className="w-[18px] h-[18px]" />
-          <span className="text-[10px] font-semibold">车型载重</span>
+          <span className="text-[10px] font-semibold">车型时效</span>
         </button>
 
         <button
@@ -1113,13 +1467,31 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           shiftBaseCost={savingsData.shiftBaseCost}
           shiftOptCost={savingsData.shiftOptCost}
           shiftSaving={savingsData.shiftSaving}
+          onTimePct={savingsData.onTimePct}
+          lateRouteCount={savingsData.lateRouteCount}
           day={resultView.day}
           maxDays={resultView.maxDays}
           slot={resultView.slot}
-          playing={resultView.playing}
+          dayPlaying={resultView.playing}
           onChangeDay={resultView.onChangeDay}
           onChangeSlot={resultView.onChangeSlot}
-          onTogglePlay={resultView.onTogglePlay}
+          onToggleDayPlay={resultView.onTogglePlay}
+          simMinute={simMinute}
+          simPlaying={simPlaying}
+          simSpeed={simSpeed}
+          activeTruckCount={liveRoutePositions.size}
+          activeWaveSlot={activeWaveSlot}
+          timeRules={effectiveTimeRules}
+          onChangeSimMinute={(m) => {
+            setSimPlaying(false);
+            setSimMinute(m);
+          }}
+          onJumpWave={(slotVal, targetMin) => {
+            resultView.onChangeSlot(slotVal);
+            setSimMinute(targetMin);
+          }}
+          onToggleSimPlay={() => setSimPlaying((p) => !p)}
+          onCycleSimSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
           hubs={resultView.optTopo?.hubs ?? []}
           focusHub={focusHub}
           onFocusHub={focusHubView}
@@ -1287,6 +1659,87 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                     </div>
                   </label>
                 </div>
+
+                {/* Live Delivery SLA Deadlines & Fast-Truck Rescue Hint */}
+                {(() => {
+                  const slaEst = estimateStopSla(selectedStop, effectiveTimeRules, unloadMin);
+                  const stColor =
+                    slaEst.worstStatus === 'late'
+                      ? '#dc2626'
+                      : slaEst.worstStatus === 'tight'
+                      ? '#d97706'
+                      : '#059669';
+                  return (
+                    <div
+                      className="p-3 rounded-2xl border space-y-2"
+                      style={{
+                        backgroundColor: slaEst.worstStatus === 'late' ? 'rgba(220,38,38,0.06)' : 'var(--bg-canvas)',
+                        borderColor: slaEst.worstStatus === 'late' ? '#dc2626' : 'var(--border-hairline)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold">配送时效截点（SLA）</span>
+                        <span className="text-[10.5px] font-bold" style={{ color: stColor }}>
+                          {slaEst.worstStatus === 'late'
+                            ? `● 超时 +${slaEst.worstLateMin}分`
+                            : slaEst.worstStatus === 'tight'
+                            ? '● 时间紧贴'
+                            : '● 预计准点'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="space-y-1">
+                          <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>白班最晚送达</span>
+                          <input
+                            type="time"
+                            value={minToTimeInput(slaEst.daySla)}
+                            onChange={(e) =>
+                              onChangeNetwork({
+                                ...network,
+                                stops: network.stops.map((s) =>
+                                  s.id === selectedStop.id ? { ...s, day_sla_min: timeInputToMin(e.target.value, false) } : s
+                                ),
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded-lg border text-[11px] font-bold tabular-nums outline-none"
+                            style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>夜班最晚送达</span>
+                          <input
+                            type="time"
+                            value={minToTimeInput(slaEst.nightSla)}
+                            onChange={(e) =>
+                              onChangeNetwork({
+                                ...network,
+                                stops: network.stops.map((s) =>
+                                  s.id === selectedStop.id ? { ...s, night_sla_min: timeInputToMin(e.target.value, true) } : s
+                                ),
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded-lg border text-[11px] font-bold tabular-nums outline-none"
+                            style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="text-[10.5px] leading-relaxed tabular-nums space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        <div>
+                          白班卸毕：<strong>{fmtClock(slaEst.dayCur.finish)}</strong> · 夜班卸毕：<strong>{fmtClock(slaEst.nightCur.finish)}</strong>
+                        </div>
+                        {slaEst.worstStatus === 'late' && (
+                          <div style={{ color: '#dc2626', fontWeight: 600 }}>
+                            {selectedStop.vehicle_type === '30T' && slaEst.fastRescueSavedMin > 0
+                              ? `大车预计迟到（罚¥${Math.max(slaEst.latePenaltyDay, slaEst.latePenaltyNight)}）；改快小车可提前 ${slaEst.fastRescueSavedMin} 分送达！`
+                              : `当前距离与路况将超时 +${slaEst.worstLateMin} 分（预计罚 ¥${Math.max(slaEst.latePenaltyDay, slaEst.latePenaltyNight)}）`}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Default vehicle & frequency */}
                 <div className="grid grid-cols-2 gap-2">

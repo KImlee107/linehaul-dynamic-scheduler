@@ -11,6 +11,28 @@ export interface CustomHubSpec {
   small_fleet: number;
 }
 
+export interface StopEtaInfo {
+  stop_id: string;
+  arrive_min: number;
+  finish_min: number;
+  sla_min: number;
+  late_min: number;
+}
+
+export interface TimeRulesMeta {
+  large_speed_kmh: number;
+  small_speed_kmh: number;
+  day_dep_min: number;
+  night_dep_min: number;
+  day_congestion: number;
+  night_congestion: number;
+  day_sla_min: number;
+  night_sla_min: number;
+  return_curfew_min: number;
+  late_penalty_per_min: number;
+  stop_slas?: Record<string, { day_sla_min: number; night_sla_min: number }>;
+}
+
 export interface CustomStopSpec {
   id: string;
   hub_id: string;
@@ -24,6 +46,8 @@ export interface CustomStopSpec {
   pm_cages: number;
   frequency: '每日' | '单日序' | '双日序';
   peak_multiplier: number;
+  day_sla_min?: number;
+  night_sla_min?: number;
 }
 
 export interface CustomPairOverride {
@@ -55,6 +79,16 @@ export interface StudioConfig {
   large_payload_tons: number;
   small_payload_tons: number;
   avg_speed_kmh: number;
+  large_speed_kmh?: number;
+  small_speed_kmh?: number;
+  day_dep_min?: number;
+  night_dep_min?: number;
+  day_congestion?: number;
+  night_congestion?: number;
+  day_sla_min?: number;
+  night_sla_min?: number;
+  return_curfew_min?: number;
+  late_penalty_per_min?: number;
   unload_min: number;
   large_fuel_l100km: number;
   small_fuel_l100km: number;
@@ -105,6 +139,7 @@ export interface PhysicsMeta {
   small_physics: VehiclePhysics;
   distance_profile?: string;
   regime?: string;
+  time_rules?: TimeRulesMeta;
 }
 
 export interface EnvMetrics {
@@ -279,6 +314,12 @@ export interface TopologyTripRow {
   overflow_cost: number;
   category: 'direct' | 'serial' | 'swap_down' | 'swap_up' | 'outside';
   swap_dir: 'none' | 'down' | 'up';
+  dep_min?: number;
+  stop_etas?: StopEtaInfo[];
+  return_min?: number;
+  late_min?: number;
+  late_cost?: number;
+  speed_kmh?: number;
 }
 
 export interface TopologyPayload {

@@ -175,7 +175,18 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
     small_name = str(config.get("small_name") or preset["small_name"]).strip()[:18]
     cage_weight_kg = max(15.0, min(200.0, float(config.get("cage_weight_kg", 48.6))))
     avg_speed_kmh = max(40.0, min(100.0, float(config.get("avg_speed_kmh", 66.0))))
+    large_speed_kmh = max(35.0, min(110.0, float(config.get("large_speed_kmh", 65.0))))
+    small_speed_kmh = max(40.0, min(120.0, float(config.get("small_speed_kmh", 80.0))))
+    day_dep_min = max(0, min(720, int(config.get("day_dep_min", 360))))
+    night_dep_min = max(720, min(1320, int(config.get("night_dep_min", 1080))))
+    day_congestion = max(0.45, min(1.15, float(config.get("day_congestion", 1.0))))
+    night_congestion = max(0.45, min(1.15, float(config.get("night_congestion", 0.85))))
+    day_sla_min = max(60, min(1440, int(config.get("day_sla_min", 570))))
+    night_sla_min = max(780, min(1680, int(config.get("night_sla_min", 1290))))
+    return_curfew_min = max(1200, min(1680, int(config.get("return_curfew_min", 1440))))
+    late_penalty_per_min = max(0.0, min(200.0, float(config.get("late_penalty_per_min", 15.0))))
     unload_min = max(8, min(45, int(config.get("unload_min", 18))))
+    stop_slas: dict[str, dict[str, int]] = {}
 
     large_vol_cap = max(60, min(240, int(config.get("large_cap", preset["large_cap"]))))
     small_vol_cap = max(30, min(large_vol_cap - 10, int(config.get("small_cap", preset["small_cap"]))))
@@ -276,6 +287,19 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
         "small_physics": small_phys,
         "distance_profile": dist_profile,
         "regime": regime,
+        "time_rules": {
+            "large_speed_kmh": round(large_speed_kmh, 1),
+            "small_speed_kmh": round(small_speed_kmh, 1),
+            "day_dep_min": day_dep_min,
+            "night_dep_min": night_dep_min,
+            "day_congestion": round(day_congestion, 2),
+            "night_congestion": round(night_congestion, 2),
+            "day_sla_min": day_sla_min,
+            "night_sla_min": night_sla_min,
+            "return_curfew_min": return_curfew_min,
+            "late_penalty_per_min": round(late_penalty_per_min, 1),
+            "stop_slas": stop_slas,
+        },
     }
     (target_dir / "physics_meta.json").write_text(
         json.dumps(physics_meta, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -345,8 +369,14 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
             stop_display_names[line_id] = stop_name
             kind = "14T" if str(s.get("vehicle_type")) == "14T" else "30T"
             km = max(15, min(360, int(round(float(s.get("distance_km", 100))))))
-            max_drv = (1440 - 840 - unload_min) // 2 - 5
-            drv = max(12, min(max_drv, _drive_min(km, avg_speed_kmh)))
+            s_day_sla = int(s["day_sla_min"]) if s.get("day_sla_min") is not None else day_sla_min
+            s_night_sla = int(s["night_sla_min"]) if s.get("night_sla_min") is not None else night_sla_min
+            stop_slas[line_id] = {"day_sla_min": s_day_sla, "night_sla_min": s_night_sla}
+            eff_spd = (small_speed_kmh if kind == "14T" else large_speed_kmh) * day_congestion
+            solver_day_dep = max(180, min(600, day_dep_min))
+            solver_pm_dep = max(780, min(1020, night_dep_min - 60))
+            max_drv = max(25, (1440 - solver_pm_dep - unload_min) // 2 - 5)
+            drv = max(12, min(max_drv, _drive_min(km, eff_spd)))
 
             raw_freq = str(s.get("frequency") or "每日").strip()
             cal = raw_freq if raw_freq in ("每日", "单日序", "双日序") else "每日"
@@ -365,9 +395,11 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
                 "calendar": cal,
                 "refs": {1: ref_am, 2: ref_pm},
                 "peak_mult": stop_peak,
+                "day_sla_min": s_day_sla,
+                "night_sla_min": s_night_sla,
             }
 
-            for slot_id, (ready, dep) in ((1, (330, 360)), (2, (810, 840))):
+            for slot_id, (ready, dep) in ((1, (max(0, solver_day_dep - 30), solver_day_dep)), (2, (solver_pm_dep - 30, solver_pm_dep))):
                 ddl = min(1410, dep + drv + unload_min + slack_budget)
                 slot_rows.append({
                     "线路": line_id,
@@ -456,6 +488,7 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
 
     physics_meta["hub_display_names"] = hub_display_names
     physics_meta["stop_display_names"] = stop_display_names
+    physics_meta["time_rules"]["stop_slas"] = stop_slas
     (target_dir / "physics_meta.json").write_text(
         json.dumps(physics_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -488,14 +521,20 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
                         tot_km = sum(legs)
                         if tot_km >= best_dist:
                             continue
-                        drvs = [line_meta[perm[0]]["drive"]] + [_drive_min(d, avg_speed_kmh) for d in legs[1:]]
+                        kind_spd = (small_speed_kmh if kind == "14T" else large_speed_kmh) * day_congestion
+                        drvs = [line_meta[perm[0]]["drive"]] + [_drive_min(d, kind_spd) for d in legs[1:]]
                         elapsed = 0
                         offsets = []
                         ok = True
                         for ln_i, d_i in zip(perm, drvs):
                             elapsed += d_i + unload_min
                             extra = elapsed - (line_meta[ln_i]["drive"] + unload_min)
-                            if extra > 60 or 840 + elapsed > min(1410, 840 + line_meta[ln_i]["drive"] + unload_min + slack_budget):
+                            stop_sla_i = line_meta[ln_i].get("day_sla_min", day_sla_min)
+                            if (
+                                extra > 60
+                                or (day_dep_min + elapsed) > stop_sla_i
+                                or 840 + elapsed > min(1410, 840 + line_meta[ln_i]["drive"] + unload_min + slack_budget)
+                            ):
                                 ok = False
                                 break
                             offsets.append(elapsed)

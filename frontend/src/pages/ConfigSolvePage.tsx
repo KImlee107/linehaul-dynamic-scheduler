@@ -23,6 +23,7 @@ import {
   STARTER_EMPTY_1HUB,
 } from '../components/NetworkStudioCanvas';
 import { OnboardingGuide } from '../components/OnboardingGuide';
+import { DEFAULT_TIME_RULES, minToTimeInput, timeInputToMin } from '../utils/routeSavings';
 import { TruckPhysicsBentoCard, calcEffectiveCap } from '../components/TruckPhysicsBentoCard';
 import type {
   CustomNetworkSpec,
@@ -142,10 +143,10 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'physics' | 'library'>('none');
   const [libTab, setLibTab] = useState<'templates' | 'upload' | 'saved'>('templates');
 
-  // In-canvas Result Mode state
+  // In-canvas Result Mode state (default to 24h full day so Day & Night waves both run!)
   const [compareView, setCompareView] = useState<'optimized' | 'baseline'>('optimized');
   const [resDay, setResDay] = useState<number>(5);
-  const [resSlot, setResSlot] = useState<number | null>(1);
+  const [resSlot, setResSlot] = useState<number | null>(null);
   const [resPlaying, setResPlaying] = useState<boolean>(false);
   const [optTopo, setOptTopo] = useState<TopologyPayload | null>(null);
   const [baseTopo, setBaseTopo] = useState<TopologyPayload | null>(null);
@@ -166,6 +167,16 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   const [largePayloadTons, setLargePayloadTons] = useState(18);
   const [smallPayloadTons, setSmallPayloadTons] = useState(8);
   const [avgSpeedKmh, setAvgSpeedKmh] = useState(66);
+  const [largeSpeedKmh, setLargeSpeedKmh] = useState(65);
+  const [smallSpeedKmh, setSmallSpeedKmh] = useState(80);
+  const [dayDepMin, setDayDepMin] = useState(360);
+  const [nightDepMin, setNightDepMin] = useState(1080);
+  const [dayCongestion, setDayCongestion] = useState(1.0);
+  const [nightCongestion, setNightCongestion] = useState(0.85);
+  const [daySlaMin, setDaySlaMin] = useState(570);
+  const [nightSlaMin, setNightSlaMin] = useState(1290);
+  const [returnCurfewMin, setReturnCurfewMin] = useState(1440);
+  const [latePenaltyPerMin, setLatePenaltyPerMin] = useState(15);
   const [unloadMin, setUnloadMin] = useState(18);
   const [largeFuel, setLargeFuel] = useState(32);
   const [smallFuel, setSmallFuel] = useState(19);
@@ -206,7 +217,7 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
     }
     const maxD = resultScenario.days || 7;
     setResDay(Math.min(maxD, maxD >= 15 ? 9 : Math.max(3, maxD - 2)));
-    setResSlot(1);
+    setResSlot(null);
     setCompareView('optimized');
     setActiveDrawer('none');
   }, [resultScenario?.id, resultScenario?.days]);
@@ -301,6 +312,16 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
           large_payload_tons: largePayloadTons,
           small_payload_tons: smallPayloadTons,
           avg_speed_kmh: avgSpeedKmh,
+          large_speed_kmh: largeSpeedKmh,
+          small_speed_kmh: smallSpeedKmh,
+          day_dep_min: dayDepMin,
+          night_dep_min: nightDepMin,
+          day_congestion: dayCongestion,
+          night_congestion: nightCongestion,
+          day_sla_min: daySlaMin,
+          night_sla_min: nightSlaMin,
+          return_curfew_min: returnCurfewMin,
+          late_penalty_per_min: latePenaltyPerMin,
           unload_min: unloadMin,
           large_fuel_l100km: largeFuel,
           small_fuel_l100km: smallFuel,
@@ -343,6 +364,16 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
       largePayloadTons,
       smallPayloadTons,
       avgSpeedKmh,
+      largeSpeedKmh,
+      smallSpeedKmh,
+      dayDepMin,
+      nightDepMin,
+      dayCongestion,
+      nightCongestion,
+      daySlaMin,
+      nightSlaMin,
+      returnCurfewMin,
+      latePenaltyPerMin,
       unloadMin,
       largeFuel,
       smallFuel,
@@ -471,6 +502,20 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
         largeLimiting={largePhys.limiting}
         smallLimiting={smallPhys.limiting}
         days={days}
+        unloadMin={unloadMin}
+        timeRules={{
+          ...DEFAULT_TIME_RULES,
+          large_speed_kmh: largeSpeedKmh,
+          small_speed_kmh: smallSpeedKmh,
+          day_dep_min: dayDepMin,
+          night_dep_min: nightDepMin,
+          day_congestion: dayCongestion,
+          night_congestion: nightCongestion,
+          day_sla_min: daySlaMin,
+          night_sla_min: nightSlaMin,
+          return_curfew_min: returnCurfewMin,
+          late_penalty_per_min: latePenaltyPerMin,
+        }}
         activeDrawer={activeDrawer}
         onOpenPhysics={() => setActiveDrawer((d) => (d === 'physics' ? 'none' : 'physics'))}
         onOpenLibrary={() => setActiveDrawer((d) => (d === 'library' ? 'none' : 'library'))}
@@ -517,9 +562,9 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
         >
           <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border-hairline)' }}>
             <div>
-              <h2 className="text-[15px] font-bold">车型载重、货重与策略</h2>
+              <h2 className="text-[15px] font-bold">车型载重、24h时效与策略</h2>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                实时联动容积（笼）与载重（吨）双约束
+                实时联动容积/载重双约束、车速拥堵与 SLA 截点
               </p>
             </div>
             <button
@@ -680,6 +725,72 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
                   </label>
                 </div>
               ))}
+            </div>
+
+            {/* 24h Delivery Time Window, Speed & Congestion Rules */}
+            <div className="p-3.5 rounded-2xl border space-y-2.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+              <div className="flex items-center justify-between">
+                <span className="font-bold">24h 配送时效与车速规则</span>
+                <div className="flex gap-1">
+                  {[
+                    { id: 'std', lbl: '标准', fn: () => { setDayDepMin(360); setNightDepMin(1080); setDaySlaMin(570); setNightSlaMin(1290); setDayCongestion(1.0); setNightCongestion(0.85); setLargeSpeedKmh(65); setSmallSpeedKmh(80); setLatePenaltyPerMin(15); } },
+                    { id: 'fast', lbl: '次晨急件', fn: () => { setDayDepMin(360); setNightDepMin(1080); setDaySlaMin(500); setNightSlaMin(1220); setLatePenaltyPerMin(25); } },
+                    { id: 'jam', lbl: '晚高峰拥堵', fn: () => { setNightCongestion(0.65); setDayCongestion(0.9); setLatePenaltyPerMin(20); } },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={p.fn}
+                      className="apple-press px-2 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
+                    >
+                      {p.lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>大车限速 (km/h)</span>
+                  <input type="number" min={35} max={110} value={largeSpeedKmh} onChange={(e) => setLargeSpeedKmh(Number(e.target.value) || 65)} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>小车限速 (km/h)</span>
+                  <input type="number" min={40} max={120} value={smallSpeedKmh} onChange={(e) => setSmallSpeedKmh(Number(e.target.value) || 80)} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>☀️ 白班发车</span>
+                  <input type="time" value={minToTimeInput(dayDepMin)} onChange={(e) => setDayDepMin(timeInputToMin(e.target.value, false))} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>☀️ 白班默认截点</span>
+                  <input type="time" value={minToTimeInput(daySlaMin)} onChange={(e) => setDaySlaMin(timeInputToMin(e.target.value, false))} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>🌙 夜班发车</span>
+                  <input type="time" value={minToTimeInput(nightDepMin)} onChange={(e) => setNightDepMin(timeInputToMin(e.target.value, false))} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>🌙 夜班默认截点</span>
+                  <input type="time" value={minToTimeInput(nightSlaMin)} onChange={(e) => setNightSlaMin(timeInputToMin(e.target.value, true))} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>白班路况 ({dayCongestion.toFixed(2)}×)</span>
+                  <input type="range" min={0.5} max={1.1} step={0.05} value={dayCongestion} onChange={(e) => setDayCongestion(Number(e.target.value))} className="apple-slider" />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>夜班拥堵 ({nightCongestion.toFixed(2)}×)</span>
+                  <input type="range" min={0.5} max={1.1} step={0.05} value={nightCongestion} onChange={(e) => setNightCongestion(Number(e.target.value))} className="apple-slider apple-slider-amber" />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>超时罚金 (元/分)</span>
+                  <input type="number" min={0} max={200} value={latePenaltyPerMin} onChange={(e) => setLatePenaltyPerMin(Number(e.target.value) || 0)} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>返场门禁 (分钟)</span>
+                  <input type="number" min={1200} max={1680} step={30} value={returnCurfewMin} onChange={(e) => setReturnCurfewMin(Number(e.target.value) || 1440)} className="w-full px-2 py-1 rounded-lg border font-bold tabular-nums outline-none" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }} />
+                </label>
+              </div>
             </div>
 
             {/* Regime & Strategy */}
