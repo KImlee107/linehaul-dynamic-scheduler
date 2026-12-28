@@ -27,8 +27,8 @@ interface AppShellProps {
 }
 
 const STEPS: Array<{ id: NavPageId; step: string; label: string }> = [
-  { id: 'configure', step: '1', label: '画布搭路网' },
-  { id: 'schedule', step: '2', label: '调度与省钱' },
+  { id: 'configure', step: '1', label: '空间画布' },
+  { id: 'schedule', step: '2', label: '成本账单' },
   { id: 'analytics', step: '3', label: '车队与审计' },
 ];
 
@@ -50,7 +50,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
       {/* Clean h-60px Apple frosted-glass header */}
-      <header className="sticky top-0 z-30 apple-glass-nav">
+      <header className="sticky top-0 z-40 apple-glass-nav" style={{ backgroundColor: 'var(--bg-surface)', opacity: 0.98 }}>
         <div className="w-full max-w-[1680px] mx-auto px-4 h-[60px] flex items-center justify-between gap-3">
           {/* Compact Brand */}
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
@@ -69,7 +69,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   干线运力调度工作台
                 </h1>
                 <span
-                  className="hidden xl:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+                  className="hidden md:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0"
                   style={{
                     backgroundColor: engineMode === 'python' ? 'var(--accent-emerald-soft)' : 'var(--accent-primary-soft)',
                     color: engineMode === 'python' ? 'var(--accent-emerald)' : 'var(--accent-primary)',

@@ -11,7 +11,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { CustomHubSpec, CustomNetworkSpec, CustomStopSpec } from '../types/api';
+import { CanvasResultOverlay } from './CanvasResultOverlay';
+import type { CustomHubSpec, CustomNetworkSpec, CustomStopSpec, ScenarioCard, TopologyPayload } from '../types/api';
+import { buildRouteTransformCards, type MergedCanvasRoute } from '../utils/routeSavings';
 
 export type StudioTool = 'select' | 'add-hub' | 'add-stop';
 
@@ -84,6 +86,23 @@ function nextStopId(hubId: string, stops: CustomStopSpec[]): string {
   return `${prefix}${String(next).padStart(2, '0')}`;
 }
 
+export interface CanvasResultViewState {
+  scenario: ScenarioCard;
+  optTopo: TopologyPayload | null;
+  baseTopo: TopologyPayload | null;
+  compareView: 'optimized' | 'baseline';
+  onChangeCompareView: (v: 'optimized' | 'baseline') => void;
+  day: number;
+  maxDays: number;
+  slot: number | null;
+  playing: boolean;
+  onChangeDay: (d: number) => void;
+  onChangeSlot: (s: number | null) => void;
+  onTogglePlay: () => void;
+  onExitResult: () => void;
+  onOpenBillPage: () => void;
+}
+
 interface NetworkStudioCanvasProps {
   network: CustomNetworkSpec;
   onChangeNetwork: (next: CustomNetworkSpec) => void;
@@ -98,6 +117,7 @@ interface NetworkStudioCanvasProps {
   onOpenPhysics: () => void;
   onOpenLibrary: () => void;
   activeDrawer: 'none' | 'physics' | 'library';
+  resultView?: CanvasResultViewState | null;
 }
 
 export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
@@ -114,7 +134,18 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   onOpenPhysics,
   onOpenLibrary,
   activeDrawer,
+  resultView = null,
 }) => {
+  const isResult = Boolean(resultView && resultView.optTopo);
+  const [focusHub, setFocusHub] = useState<string>('ALL');
+  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFocusHub('ALL');
+    setHoveredCardId(null);
+    setSelectedCardId(null);
+  }, [resultView?.scenario.id]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [tool, setTool] = useState<StudioTool>('select');
   const [selected, setSelected] = useState<{ kind: 'hub' | 'stop'; id: string } | null>(null);
@@ -208,6 +239,123 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   );
 
   const hubMap = useMemo(() => new Map(network.hubs.map((h) => [h.id, h])), [network.hubs]);
+
+  // Determine coordinates to display in Result Mode:
+  // Preserve exact user-drawn layout if current network matches the solved scenario;
+  // otherwise use optTopo coordinates cleanly (e.g., when inspecting builtin SynLinehaul-30D).
+  const displayGraph = useMemo(() => {
+    if (!resultView || !resultView.optTopo) {
+      return {
+        hubs: network.hubs.map((h) => ({ id: h.id, name: h.name, x: h.x, y: h.y })),
+        stops: network.stops.map((s) => ({
+          id: s.id,
+          hub_id: s.hub_id,
+          name: s.name,
+          x: s.x,
+          y: s.y,
+          distance_km: s.distance_km,
+          actual_cages: s.am_cages,
+        })),
+      };
+    }
+    const topo = resultView.optTopo;
+    const netStopMap = new Map(network.stops.map((s) => [s.id, s]));
+    const netHubMap = new Map(network.hubs.map((h) => [h.id, h]));
+    const allMatch =
+      topo.hubs.length > 0 &&
+      topo.hubs.every((h) => netHubMap.has(h.id)) &&
+      topo.stops.every((s) => netStopMap.has(s.id));
+
+    if (allMatch) {
+      return {
+        hubs: topo.hubs.map((h) => {
+          const nh = netHubMap.get(h.id)!;
+          return { id: h.id, name: h.name || nh.name, x: nh.x, y: nh.y };
+        }),
+        stops: topo.stops.map((s) => {
+          const ns = netStopMap.get(s.id)!;
+          return {
+            id: s.id,
+            hub_id: s.hub,
+            name: s.name || ns.name,
+            x: ns.x,
+            y: ns.y,
+            distance_km: s.km,
+            actual_cages: s.actual_cages ?? 0,
+          };
+        }),
+      };
+    }
+
+    // Separate scenario (e.g. builtin 10-hub SynLinehaul-30D): map to world coords centered at (0,0)
+    return {
+      hubs: topo.hubs.map((h) => ({
+        id: h.id,
+        name: h.name || h.id,
+        x: (h.x - 500) * 0.85,
+        y: (h.y - 320) * 0.85,
+      })),
+      stops: topo.stops.map((s) => ({
+        id: s.id,
+        hub_id: s.hub,
+        name: s.name && s.name !== s.id ? s.name : s.id,
+        x: (s.x - 500) * 0.85,
+        y: (s.y - 320) * 0.85,
+        distance_km: s.km,
+        actual_cages: s.actual_cages ?? 0,
+      })),
+    };
+  }, [resultView, network.hubs, network.stops]);
+
+  const displayHubMap = useMemo(() => new Map(displayGraph.hubs.map((h) => [h.id, h])), [displayGraph.hubs]);
+  const displayStopMap = useMemo(() => new Map(displayGraph.stops.map((s) => [s.id, s])), [displayGraph.stops]);
+
+  const savingsData = useMemo(
+    () =>
+      resultView && resultView.optTopo
+        ? buildRouteTransformCards(resultView.optTopo, resultView.baseTopo, resultView.scenario.physics)
+        : null,
+    [resultView]
+  );
+
+  // Smoothly auto-fit camera when entering Result Mode or switching Hub Focus
+  const focusHubView = useCallback(
+    (hid: string) => {
+      setFocusHub(hid);
+      const targetHubs = hid === 'ALL' ? displayGraph.hubs : displayGraph.hubs.filter((h) => h.id === hid);
+      const targetStops = hid === 'ALL' ? displayGraph.stops : displayGraph.stops.filter((s) => s.hub_id === hid);
+      const pts = [...targetHubs, ...targetStops];
+      if (!pts.length) return;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const p of pts) {
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y);
+        maxY = Math.max(maxY, p.y);
+      }
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const spanX = Math.max(180, maxX - minX + 160);
+      const spanY = Math.max(160, maxY - minY + 150);
+      const availW = Math.max(420, viewSize.w - 400); // reserve room for right panel
+      const availH = Math.max(320, viewSize.h - 170);
+      const z = clamp(Math.min(availW / spanX, availH / spanY), 0.72, 2.5);
+      setZoom(z);
+      // Center inside left area leaving room for right 350px panel
+      setPan({ x: -cx * z - 160, y: -cy * z + 4 });
+    },
+    [displayGraph.hubs, displayGraph.stops, viewSize.w, viewSize.h]
+  );
+
+  useEffect(() => {
+    if (isResult && resultView?.optTopo) {
+      focusHubView('ALL');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isResult, resultView?.scenario.id]);
 
   const setStopExactDistance = (stopId: string, rawKm: number) => {
     const km = clamp(Math.round(rawKm || 15), 15, 360);
@@ -421,7 +569,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
       style={{ height: 'calc(100vh - 60px)' }}
     >
       {/* Active add-mode subtle hint chip */}
-      {tool !== 'select' && (
+      {!isResult && tool !== 'select' && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full border studio-floating-panel text-xs font-semibold flex items-center gap-2.5">
           <span
             className="w-2 h-2 rounded-full animate-pulse"
@@ -470,8 +618,175 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           fill="transparent"
         />
 
-        {/* Route edges + clickable distance pills */}
-        {network.stops.map((s) => {
+        {/* RESULT MODE: Merged glowing routes + Truck-Head Dispatch Count Badges (×N) */}
+        {isResult && savingsData && (() => {
+          const activeRoutes: MergedCanvasRoute[] =
+            resultView!.compareView === 'optimized' ? savingsData.optRoutes : savingsData.baseRoutes;
+          const activeHighlightId = hoveredCardId ?? selectedCardId;
+
+          const routeMatchesHighlight = (r: MergedCanvasRoute) => {
+            if (!activeHighlightId) return true;
+            if (r.id === activeHighlightId) return true;
+            // Match baseline route to highlighted transformation card via stop overlap
+            const targetCard = savingsData.cards.find((c) => c.id === activeHighlightId);
+            if (!targetCard) return false;
+            return r.stops.some((sid) => targetCard.stops.includes(sid));
+          };
+
+          return activeRoutes.map((r, rIdx) => {
+            const h = displayHubMap.get(r.hub);
+            if (!h) return null;
+            const pts = r.stops
+              .map((sid) => displayStopMap.get(sid))
+              .filter(Boolean)
+              .map((s) => ({ id: s!.id, ...worldToScreen(s!.x, s!.y) }));
+            if (!pts.length) return null;
+
+            const hPt = worldToScreen(h.x, h.y);
+            const inHubFilter = focusHub === 'ALL' || r.hub === focusHub;
+            const matched = inHubFilter && routeMatchesHighlight(r);
+            const dimmed = !inHubFilter || (activeHighlightId !== null && !matched);
+
+            // Build 1 clean smooth path per merged route (zero spaghetti parallel lines!)
+            let d = '';
+            let badgePos = { x: (hPt.x + pts[0].x) / 2, y: (hPt.y + pts[0].y) / 2 };
+            if (pts.length === 1) {
+              const p2 = pts[0];
+              d = `M ${hPt.x} ${hPt.y} L ${p2.x} ${p2.y}`;
+              badgePos = { x: hPt.x + (p2.x - hPt.x) * 0.54, y: hPt.y + (p2.y - hPt.y) * 0.54 };
+            } else {
+              // Curved arc through Hub -> Stop1 -> Stop2 -> ...
+              const first = pts[0];
+              const cx1 = (hPt.x + first.x) / 2;
+              const cy1 = (hPt.y + first.y) / 2 - 22;
+              d = `M ${hPt.x} ${hPt.y} Q ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${first.x} ${first.y}`;
+              for (let i = 1; i < pts.length; i++) {
+                const prev = pts[i - 1];
+                const cur = pts[i];
+                const mx = (prev.x + cur.x) / 2;
+                const my = (prev.y + cur.y) / 2;
+                const dx = cur.x - prev.x;
+                const dy = cur.y - prev.y;
+                const len = Math.max(1, Math.hypot(dx, dy));
+                const nx = -dy / len;
+                const ny = dx / len;
+                const ctrlX = mx + nx * 28;
+                const ctrlY = my + ny * 28;
+                d += ` Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)}, ${cur.x} ${cur.y}`;
+                if (i === 1) {
+                  badgePos = { x: 0.25 * prev.x + 0.5 * ctrlX + 0.25 * cur.x, y: 0.25 * prev.y + 0.5 * ctrlY + 0.25 * cur.y };
+                }
+              }
+            }
+
+            const showPill = !dimmed && (focusHub !== 'ALL' || matched || displayGraph.stops.length <= 16);
+            const pillW = Math.max(84, r.badgeText.length * 9.5 + 46);
+            const isDashed = r.hasOutside || r.actionKind === 'outside';
+
+            return (
+              <g
+                key={r.id}
+                opacity={dimmed ? 0.14 : 1}
+                className="cursor-pointer transition-opacity duration-200"
+                onMouseEnter={() => {
+                  if (resultView!.compareView === 'optimized') setHoveredCardId(r.id);
+                }}
+                onMouseLeave={() => setHoveredCardId(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (resultView!.compareView === 'optimized') {
+                    setSelectedCardId((prev) => (prev === r.id ? null : r.id));
+                  }
+                }}
+              >
+                {/* Soft outer glow halo on highlighted/saving routes */}
+                {matched && (r.savingYuan > 0 || r.hasOutside || r.isSerial) && (
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={r.color}
+                    strokeWidth={7.5}
+                    strokeOpacity={0.14}
+                    strokeLinecap="round"
+                  />
+                )}
+
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={r.color}
+                  strokeWidth={matched && activeHighlightId ? 4 : r.tripCount > 1 ? 3.2 : 2.5}
+                  strokeDasharray={isDashed ? '7 5' : undefined}
+                  strokeLinecap="round"
+                />
+
+                {/* Gentle gliding flow dot */}
+                {!dimmed && (
+                  <circle r="3.4" fill={r.color} stroke="#ffffff" strokeWidth="1.2" className="route-flow-dot">
+                    <animateMotion
+                      dur={`${2.6 + (rIdx % 3) * 0.5}s`}
+                      begin={`${(rIdx * 0.35) % 2}s`}
+                      repeatCount="indefinite"
+                      path={d}
+                    />
+                  </circle>
+                )}
+
+                {/* Sequence numbers ① ② on serial multi-stop routes */}
+                {r.isSerial &&
+                  pts.map((pt, si) => (
+                    <g key={`${r.id}-seq-${si}`} transform={`translate(${pt.x - 16}, ${pt.y - 16})`}>
+                      <circle r="8.5" fill={r.color} stroke="#ffffff" strokeWidth="1.6" />
+                      <text y="3.2" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#ffffff">
+                        {si + 1}
+                      </text>
+                    </g>
+                  ))}
+
+                {/* Sleek Truck-Head Icon + Dispatched Count Badge (×N) perched on the truck head! */}
+                {showPill && (
+                  <g transform={`translate(${badgePos.x}, ${badgePos.y})`}>
+                    <rect
+                      x={-pillW / 2}
+                      y="-13"
+                      width={pillW}
+                      height="26"
+                      rx="13"
+                      fill="var(--bg-surface)"
+                      stroke={r.color}
+                      strokeWidth="1.6"
+                    />
+                    {/* Mini truck silhouette */}
+                    <g transform={`translate(${-pillW / 2 + 8}, -7)`}>
+                      <rect x="0" y="2" width="13" height="9" rx="2" fill={r.color} />
+                      <path d="M13 4.5 h4.2 l2 2.8 v3.7 h-6.2 z" fill={r.color} opacity="0.88" />
+                      <circle cx="3.8" cy="12" r="1.8" fill="#1e293b" stroke="#ffffff" strokeWidth="0.6" />
+                      <circle cx="15.8" cy="12" r="1.8" fill="#1e293b" stroke="#ffffff" strokeWidth="0.6" />
+                      {/* Dispatched vehicle count badge right on top of the truck head! */}
+                      <circle cx="17" cy="0.5" r="7" fill="#0f172a" stroke="#ffffff" strokeWidth="1.4" />
+                      <text x="17" y="3.6" textAnchor="middle" fontSize="8.2" fontWeight="800" fill="#ffffff" className="tabular-nums">
+                        ×{r.tripCount}
+                      </text>
+                    </g>
+                    <text
+                      x={-pillW / 2 + 37}
+                      y="3.5"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill={r.color}
+                      className="tabular-nums"
+                    >
+                      {r.badgeText}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          });
+        })()}
+
+        {/* EDIT MODE: Route edges + clickable distance pills */}
+        {!isResult && network.stops.map((s) => {
           const h = hubMap.get(s.hub_id);
           if (!h) return null;
           const p1 = worldToScreen(h.x, h.y);
@@ -534,20 +849,35 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           );
         })}
 
-        {/* Stop nodes */}
-        {network.stops.map((s) => {
+        {/* Stop nodes (shared coordinates between Edit & Result modes!) */}
+        {displayGraph.stops.map((s) => {
           const p = worldToScreen(s.x, s.y);
-          const isSel = selected?.kind === 'stop' && selected.id === s.id;
-          const tons = ((s.am_cages * cageWeightKg) / 1000).toFixed(1);
-          const badgeColor = s.vehicle_type === '30T' ? '#0071e3' : '#0284c7';
+          const editStop = !isResult ? network.stops.find((x) => x.id === s.id) ?? null : null;
+          const isSel = !isResult && selected?.kind === 'stop' && selected.id === s.id;
+          const cagesShow = isResult ? s.actual_cages : editStop?.am_cages ?? 0;
+          const tons = ((cagesShow * (resultView?.scenario.physics?.cage_weight_kg ?? cageWeightKg)) / 1000).toFixed(1);
+          const isLarge = editStop ? editStop.vehicle_type === '30T' : true;
+          const badgeColor = isLarge ? '#0071e3' : '#0284c7';
+          const inHubFilter = !isResult || focusHub === 'ALL' || s.hub_id === focusHub;
+          const activeCard =
+            isResult && savingsData ? savingsData.cards.find((c) => c.id === (hoveredCardId ?? selectedCardId)) : null;
+          const touched = activeCard ? activeCard.stops.includes(s.id) : true;
+          const stopDimmed = isResult && (!inHubFilter || (activeCard !== null && !touched));
 
           return (
             <g
               key={s.id}
+              opacity={stopDimmed ? 0.2 : 1}
               transform={`translate(${p.x}, ${p.y})`}
-              className="cursor-grab active:cursor-grabbing"
+              className={isResult ? 'cursor-pointer transition-opacity duration-200' : 'cursor-grab active:cursor-grabbing'}
               onPointerDown={(e) => {
-                if (tool !== 'select') return;
+                if (isResult) {
+                  e.stopPropagation();
+                  const cardMatch = savingsData?.cards.find((c) => c.stops.includes(s.id));
+                  if (cardMatch) setSelectedCardId((prev) => (prev === cardMatch.id ? null : cardMatch.id));
+                  return;
+                }
+                if (tool !== 'select' || !editStop) return;
                 e.stopPropagation();
                 setSelected({ kind: 'stop', id: s.id });
                 setActiveHubId(s.hub_id);
@@ -557,8 +887,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                   id: s.id,
                   startX: e.clientX,
                   startY: e.clientY,
-                  origX: s.x,
-                  origY: s.y,
+                  origX: editStop.x,
+                  origY: editStop.y,
                 };
                 svgRef.current?.setPointerCapture(e.pointerId);
               }}
@@ -566,46 +896,58 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
               {isSel && (
                 <circle r="24" fill="none" stroke="#0071e3" strokeOpacity="0.32" strokeWidth="5" />
               )}
-              <circle r="13" fill="var(--bg-surface)" stroke={badgeColor} strokeWidth={isSel ? 3 : 2.2} />
-              <circle r="4.5" fill={badgeColor} />
+              <circle r={isResult ? 9.5 : 13} fill="var(--bg-surface)" stroke={badgeColor} strokeWidth={isSel ? 3 : 2.2} />
+              <circle r={isResult ? 3.5 : 4.5} fill={badgeColor} />
 
               {/* Crisp floating label capsule below stop */}
-              <g transform="translate(0, 22)">
-                <rect
-                  x="-54"
-                  y="0"
-                  width="108"
-                  height="34"
-                  rx="10"
-                  fill="var(--bg-surface)"
-                  stroke={isSel ? '#0071e3' : 'var(--border-hairline)'}
-                  strokeWidth={isSel ? 1.5 : 1}
-                />
-                <text y="14" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text-primary)">
-                  {s.name}
-                </text>
-                <text y="27" textAnchor="middle" fontSize="9.5" fill="var(--text-muted)" className="tabular-nums">
-                  早{s.am_cages} · 晚{s.pm_cages}笼 ({tons}t)
-                </text>
-              </g>
+              {(!isResult || displayGraph.stops.length <= 24 || focusHub !== 'ALL' || touched) && (
+                <g transform={`translate(0, ${isResult ? 15 : 22})`}>
+                  <rect
+                    x="-54"
+                    y="0"
+                    width="108"
+                    height="32"
+                    rx="10"
+                    fill="var(--bg-surface)"
+                    stroke={isSel || (activeCard && touched) ? '#0071e3' : 'var(--border-hairline)'}
+                    strokeWidth={isSel || (activeCard && touched) ? 1.5 : 1}
+                  />
+                  <text y="13.5" textAnchor="middle" fontSize="10.8" fontWeight="700" fill="var(--text-primary)">
+                    {s.name}
+                  </text>
+                  <text y="26" textAnchor="middle" fontSize="9.2" fill="var(--text-muted)" className="tabular-nums">
+                    {isResult
+                      ? `${cagesShow}笼(${tons}t) · ${s.distance_km}km`
+                      : `早${editStop?.am_cages ?? 0} · 晚${editStop?.pm_cages ?? 0}笼 (${tons}t)`}
+                  </text>
+                </g>
+              )}
             </g>
           );
         })}
 
-        {/* Hub nodes */}
-        {network.hubs.map((h) => {
+        {/* Hub nodes (shared coordinates between Edit & Result modes!) */}
+        {displayGraph.hubs.map((h) => {
           const p = worldToScreen(h.x, h.y);
-          const isSel = selected?.kind === 'hub' && selected.id === h.id;
-          const isActive = activeHubId === h.id;
-          const stopCount = network.stops.filter((s) => s.hub_id === h.id).length;
+          const editHub = !isResult ? network.hubs.find((x) => x.id === h.id) ?? null : null;
+          const isSel = !isResult && selected?.kind === 'hub' && selected.id === h.id;
+          const isActive = !isResult && activeHubId === h.id;
+          const stopCount = displayGraph.stops.filter((s) => s.hub_id === h.id).length;
+          const hubDimmed = isResult && focusHub !== 'ALL' && focusHub !== h.id;
 
           return (
             <g
               key={h.id}
+              opacity={hubDimmed ? 0.25 : 1}
               transform={`translate(${p.x}, ${p.y})`}
-              className="cursor-grab active:cursor-grabbing"
+              className={isResult ? 'cursor-pointer transition-opacity duration-200' : 'cursor-grab active:cursor-grabbing'}
               onPointerDown={(e) => {
-                if (tool !== 'select') return;
+                if (isResult) {
+                  e.stopPropagation();
+                  focusHubView(focusHub === h.id ? 'ALL' : h.id);
+                  return;
+                }
+                if (tool !== 'select' || !editHub) return;
                 e.stopPropagation();
                 setSelected({ kind: 'hub', id: h.id });
                 setActiveHubId(h.id);
@@ -615,8 +957,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                   id: h.id,
                   startX: e.clientX,
                   startY: e.clientY,
-                  origX: h.x,
-                  origY: h.y,
+                  origX: editHub.x,
+                  origY: editHub.y,
                   childOrig: network.stops
                     .filter((s) => s.hub_id === h.id)
                     .map((s) => ({ id: s.id, x: s.x, y: s.y })),
@@ -636,7 +978,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                 {stopCount}站
               </text>
 
-              <g transform="translate(0, 38)">
+              <g transform="translate(0, 36)">
                 <rect
                   x="-46"
                   y="0"
@@ -686,7 +1028,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
         </div>
       )}
 
-      {/* Left Slim Floating Tool Dock (Apple/Figma style) */}
+      {/* Left Slim Floating Tool Dock (Edit Mode ONLY) */}
+      {!isResult && (
       <div className="absolute left-4 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5 p-1.5 rounded-[22px] border studio-floating-panel">
         <button
           onClick={() => setTool('select')}
@@ -758,6 +1101,40 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           <span className="text-[10px] font-semibold">案例导入</span>
         </button>
       </div>
+      )}
+
+      {/* Result Mode Floating Overlay (Top compare bar + Right transformation cards + Bottom playback/hub bar) */}
+      {isResult && resultView && savingsData && (
+        <CanvasResultOverlay
+          scenario={resultView.scenario}
+          compareView={resultView.compareView}
+          onChangeCompareView={resultView.onChangeCompareView}
+          cards={savingsData.cards}
+          shiftBaseCost={savingsData.shiftBaseCost}
+          shiftOptCost={savingsData.shiftOptCost}
+          shiftSaving={savingsData.shiftSaving}
+          day={resultView.day}
+          maxDays={resultView.maxDays}
+          slot={resultView.slot}
+          playing={resultView.playing}
+          onChangeDay={resultView.onChangeDay}
+          onChangeSlot={resultView.onChangeSlot}
+          onTogglePlay={resultView.onTogglePlay}
+          hubs={resultView.optTopo?.hubs ?? []}
+          focusHub={focusHub}
+          onFocusHub={focusHubView}
+          hoveredCardId={hoveredCardId}
+          onHoverCard={setHoveredCardId}
+          selectedCardId={selectedCardId}
+          onSelectCard={setSelectedCardId}
+          onExitResult={resultView.onExitResult}
+          onOpenBillPage={resultView.onOpenBillPage}
+          zoom={zoom}
+          onZoomIn={() => setZoom((z) => clamp(z * 1.18, 0.55, 3.2))}
+          onZoomOut={() => setZoom((z) => clamp(z * 0.85, 0.55, 3.2))}
+          onFitView={() => focusHubView('ALL')}
+        />
+      )}
 
       {/* Empty Canvas Gentle CTA */}
       {network.stops.length === 0 && (
@@ -775,8 +1152,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
         </div>
       )}
 
-      {/* Right Contextual Floating Inspector — ONLY visible when a hub/stop is selected */}
-      {(selectedHub || selectedStop) && activeDrawer === 'none' && (
+      {/* Right Contextual Floating Inspector — ONLY visible in Edit Mode when a hub/stop is selected */}
+      {!isResult && (selectedHub || selectedStop) && activeDrawer === 'none' && (
         <div className="absolute right-4 top-4 z-20 w-[300px] max-h-[calc(100%-84px)] overflow-y-auto rounded-[22px] border p-4 space-y-3.5 studio-floating-panel">
           {selectedStop && (
             <>
@@ -1158,7 +1535,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
         </div>
       )}
 
-      {/* Bottom Minimal Floating Status Bar + Zoom */}
+      {/* Bottom Minimal Floating Status Bar + Zoom (Edit Mode ONLY) */}
+      {!isResult && (
       <div className="absolute bottom-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <button
           onClick={onOpenPhysics}
@@ -1204,6 +1582,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 };

@@ -502,10 +502,57 @@ class BrowserScenarioStoreImpl {
           for (let i = 0; i < nS; i++) assignList.push('14T');
           assignList.sort((a, b) => capMap[b] - capMap[a]);
 
-          for (const k of assignList) {
-            const take = Math.min(capMap[k], rem);
-            rem -= take;
-            if (take === 0) {
+          // Balanced load distribution: eliminate nonsensical 60+60+5 (8.33%) greedy splits!
+          const ownLoadTotal = cages - overflow;
+          const loads = new Array<number>(assignList.length).fill(0);
+          if (assignList.length > 0 && ownLoadTotal > 0) {
+            const minTargets = assignList.map((k) => Math.round(capMap[k] * underThr));
+            const sumMin = minTargets.reduce((s, v) => s + v, 0);
+            if (ownLoadTotal >= sumMin) {
+              // Every truck meets its underload threshold (0 underload penalty!)
+              for (let i = 0; i < assignList.length; i++) loads[i] = minTargets[i];
+              let extra = ownLoadTotal - sumMin;
+              const headrooms = assignList.map((k, i) => capMap[k] - minTargets[i]);
+              const totalHeadroom = headrooms.reduce((s, v) => s + v, 0);
+              if (totalHeadroom > 0 && extra > 0) {
+                for (let i = 0; i < assignList.length; i++) {
+                  const share = Math.min(headrooms[i], Math.floor((extra * headrooms[i]) / totalHeadroom));
+                  loads[i] += share;
+                }
+                let remExtra = ownLoadTotal - loads.reduce((s, v) => s + v, 0);
+                let idx = 0;
+                while (remExtra > 0 && idx < assignList.length * 4) {
+                  const i = idx % assignList.length;
+                  if (loads[i] < capMap[assignList[i]]) {
+                    loads[i] += 1;
+                    remExtra -= 1;
+                  }
+                  idx++;
+                }
+              }
+            } else {
+              // Split proportionally to truck capacity so every truck shares the load cleanly
+              const totalCapAssigned = assignList.reduce((s, k) => s + capMap[k], 0);
+              for (let i = 0; i < assignList.length; i++) {
+                loads[i] = Math.min(capMap[assignList[i]], Math.floor((ownLoadTotal * capMap[assignList[i]]) / totalCapAssigned));
+              }
+              let remLeft = ownLoadTotal - loads.reduce((s, v) => s + v, 0);
+              let idx = 0;
+              while (remLeft > 0 && idx < assignList.length * 4) {
+                const i = idx % assignList.length;
+                if (loads[i] < capMap[assignList[i]]) {
+                  loads[i] += 1;
+                  remLeft -= 1;
+                }
+                idx++;
+              }
+            }
+          }
+
+          for (let i = 0; i < assignList.length; i++) {
+            const k = assignList[i];
+            const take = loads[i];
+            if (take <= 0) {
               cost = Infinity;
               break;
             }
@@ -1095,8 +1142,8 @@ class BrowserScenarioStoreImpl {
       return {
         id: h.id,
         name: h.name || h.id,
-        x: Math.round(500 + 220 * Math.cos(ang)),
-        y: Math.round(320 + 150 * Math.sin(ang)),
+        x: h.x,
+        y: h.y,
         angle: ang,
         line_count: hs.length,
         mean_km: Math.round(meanKm * 10) / 10,

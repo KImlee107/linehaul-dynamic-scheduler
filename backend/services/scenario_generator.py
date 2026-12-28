@@ -534,9 +534,10 @@ def generate_custom_case(target_dir: Path, config: dict[str, Any]) -> dict[str, 
         a, b = hub_names[i], hub_names[i + 1]
         if use_custom_net:
             km = max(20, min(180, _road_km(*hub_coords[a], *hub_coords[b])))
+            drv = min(115, _drive_min(km, avg_speed_kmh))
         else:
             km = 30 + i * 8
-        drv = _drive_min(km, avg_speed_kmh)
+            drv = _drive_min(km, avg_speed_kmh)
         transfer_rows.append({"调出中心": a, "调入中心": b, "空驶公里": km, "空驶分钟": drv, "调拨出发分钟": 240, "最晚调入分钟": 360})
         transfer_rows.append({"调出中心": b, "调入中心": a, "空驶公里": km, "空驶分钟": drv, "调拨出发分钟": 240, "最晚调入分钟": 360})
     _write_csv(

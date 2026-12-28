@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api/client';
 import { AppShell } from './components/AppShell';
+import { ONBOARDING_STORAGE_KEY } from './components/OnboardingGuide';
 import { ConfigSolvePage } from './pages/ConfigSolvePage';
 import { DeepAnalyticsPage } from './pages/DeepAnalyticsPage';
 import { ScheduleViewPage } from './pages/ScheduleViewPage';
@@ -14,11 +15,33 @@ export const App: React.FC = () => {
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>('builtin-mixed-cost-10');
   const [error, setError] = useState<string | null>(null);
-  const [tourTrigger, setTourTrigger] = useState(0);
+  const [tourOpen, setTourOpen] = useState(false);
   const [headerAction, setHeaderAction] = useState<React.ReactNode>(null);
+  const [canvasResultId, setCanvasResultId] = useState<string | null>(null);
 
   const [activeJob, setActiveJob] = useState<SolverJobState | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
+
+  // Open onboarding ONLY ONCE on very first visit (never re-pops on tab switches!)
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem(ONBOARDING_STORAGE_KEY)) {
+        const t = window.setTimeout(() => setTourOpen(true), 320);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleCloseTour = useCallback(() => {
+    try {
+      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    setTourOpen(false);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -50,20 +73,39 @@ export const App: React.FC = () => {
     }
   }, [page]);
 
+  const handleNavigate = useCallback(
+    (next: NavPageId) => {
+      if (next !== 'configure' && tourOpen) {
+        handleCloseTour();
+      }
+      setPage(next);
+    },
+    [tourOpen, handleCloseTour]
+  );
+
   const handleInspectScenario = useCallback((scenarioId: string) => {
     setSelectedScenarioId(scenarioId);
     setPage('schedule');
   }, []);
 
+  const handleInspectInCanvas = useCallback((scenarioId: string) => {
+    setSelectedScenarioId(scenarioId);
+    setCanvasResultId(scenarioId);
+    setPage('configure');
+  }, []);
+
   const handleJobStarted = useCallback(
-    (job: SolverJobState, autoJump = true) => {
+    (job: SolverJobState, showInCanvas = true) => {
       unsubRef.current?.();
       setActiveJob(job);
       const onFinish = async (finished: SolverJobState) => {
         if (finished.status === 'completed' && finished.result_scenario) {
           await refreshCore();
-          if (autoJump) {
-            setSelectedScenarioId(finished.result_scenario.id);
+          setSelectedScenarioId(finished.result_scenario.id);
+          if (showInCanvas) {
+            setCanvasResultId(finished.result_scenario.id);
+            setPage('configure');
+          } else {
             setPage('schedule');
           }
         }
@@ -97,13 +139,13 @@ export const App: React.FC = () => {
 
   const handleReplayTour = useCallback(() => {
     setPage('configure');
-    setTourTrigger((n) => n + 1);
+    setTourOpen(true);
   }, []);
 
   return (
     <AppShell
       activePage={page}
-      onNavigate={setPage}
+      onNavigate={handleNavigate}
       theme={theme}
       onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
       engineMode={engineMode}
@@ -132,24 +174,29 @@ export const App: React.FC = () => {
         </div>
       ) : (
         <>
-          {page === 'configure' && (
+          {/* Keep ConfigSolvePage mounted so drawn routes & result state survive tab switches cleanly */}
+          <div className={page === 'configure' ? 'block' : 'hidden'}>
             <ConfigSolvePage
               scenarios={dashboard.scenarios}
               engineMode={engineMode}
               activeJob={activeJob}
-              tourTrigger={tourTrigger}
+              tourOpen={tourOpen}
+              onCloseTour={handleCloseTour}
+              canvasResultId={canvasResultId}
+              onChangeCanvasResultId={setCanvasResultId}
               onRenderHeaderAction={setHeaderAction}
               onJobStarted={handleJobStarted}
               onInspectScenario={handleInspectScenario}
               onScenariosChanged={() => void refreshCore()}
             />
-          )}
+          </div>
           {page === 'schedule' && (
             <ScheduleViewPage
               dashboard={dashboard}
               selectedScenarioId={selectedScenarioId}
               onSelectScenario={setSelectedScenarioId}
               onBackToConfig={() => setPage('configure')}
+              onInspectInCanvas={handleInspectInCanvas}
             />
           )}
           {page === 'analytics' && (

@@ -36,10 +36,16 @@
 ### 3. 自由加站点、手改精确距离与右侧轻量属性卡
 ![自建站点与距离编辑](docs/screenshots/stop_inspector.png)
 
-### 4. 自建路网一键求解：省钱归因、减碳估算与动态车流图
-![自建路网求解结果](docs/screenshots/custom_schedule.png)
+### 4. 画布原地优化结果：合并线路、车头派车数量徽标（×N）与省钱改造单
+![画布原地优化后对比](docs/screenshots/canvas_after.png)
 
-### 5. 90 个压力测试月风控验证与 8 项规则独立审计
+### 5. 一键切换「优化前（固定班次）」红色爆仓痛点对比
+![优化前固定班次对比](docs/screenshots/canvas_before.png)
+
+### 6. 精简成本账单与减碳报告（每日走势 + 逐线对照表）
+![精简成本账单页](docs/screenshots/bill_page.png)
+
+### 7. 90 个压力测试月风控验证与 8 项规则独立审计
 ![90月压力测试与合规审计](docs/screenshots/audit.png)
 
 ---

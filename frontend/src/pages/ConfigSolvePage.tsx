@@ -22,7 +22,7 @@ import {
   STARTER_3HUB_REGIONAL,
   STARTER_EMPTY_1HUB,
 } from '../components/NetworkStudioCanvas';
-import { ONBOARDING_STORAGE_KEY, OnboardingGuide } from '../components/OnboardingGuide';
+import { OnboardingGuide } from '../components/OnboardingGuide';
 import { TruckPhysicsBentoCard, calcEffectiveCap } from '../components/TruckPhysicsBentoCard';
 import type {
   CustomNetworkSpec,
@@ -30,15 +30,19 @@ import type {
   EngineMode,
   ScenarioCard,
   SolverJobState,
+  TopologyPayload,
 } from '../types/api';
 
 interface ConfigSolvePageProps {
   scenarios: ScenarioCard[];
   engineMode: EngineMode;
   activeJob: SolverJobState | null;
-  tourTrigger: number;
+  tourOpen: boolean;
+  onCloseTour: () => void;
+  canvasResultId: string | null;
+  onChangeCanvasResultId: (id: string | null) => void;
   onRenderHeaderAction: (node: React.ReactNode) => void;
-  onJobStarted: (job: SolverJobState, autoJump?: boolean) => void;
+  onJobStarted: (job: SolverJobState, showInCanvas?: boolean) => void;
   onInspectScenario: (scenarioId: string) => void;
   onScenariosChanged: () => void;
 }
@@ -125,7 +129,10 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   scenarios,
   engineMode,
   activeJob,
-  tourTrigger,
+  tourOpen,
+  onCloseTour,
+  canvasResultId,
+  onChangeCanvasResultId,
   onRenderHeaderAction,
   onJobStarted,
   onInspectScenario,
@@ -134,7 +141,14 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   const [network, setNetwork] = useState<CustomNetworkSpec>(() => cloneNet(STARTER_1HUB_6STOPS));
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'physics' | 'library'>('none');
   const [libTab, setLibTab] = useState<'templates' | 'upload' | 'saved'>('templates');
-  const [tourOpen, setTourOpen] = useState(false);
+
+  // In-canvas Result Mode state
+  const [compareView, setCompareView] = useState<'optimized' | 'baseline'>('optimized');
+  const [resDay, setResDay] = useState<number>(5);
+  const [resSlot, setResSlot] = useState<number | null>(1);
+  const [resPlaying, setResPlaying] = useState<boolean>(false);
+  const [optTopo, setOptTopo] = useState<TopologyPayload | null>(null);
+  const [baseTopo, setBaseTopo] = useState<TopologyPayload | null>(null);
 
   // Physics & solver config
   const [days, setDays] = useState(7);
@@ -177,25 +191,49 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   const [draft, setDraft] = useState<DraftPayload | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // First-visit onboarding guide
+  const resultScenario = useMemo(
+    () => (canvasResultId ? scenarios.find((s) => s.id === canvasResultId) ?? null : null),
+    [canvasResultId, scenarios]
+  );
+
+  // Reset showcase day & view whenever a new result scenario opens in-canvas
   useEffect(() => {
-    try {
-      const done = window.localStorage.getItem(ONBOARDING_STORAGE_KEY);
-      if (!done) {
-        const t = window.setTimeout(() => setTourOpen(true), 350);
-        return () => window.clearTimeout(t);
-      }
-    } catch {
-      // ignore storage errors
+    if (!resultScenario) {
+      setOptTopo(null);
+      setBaseTopo(null);
+      setResPlaying(false);
+      return;
     }
-  }, []);
+    const maxD = resultScenario.days || 7;
+    setResDay(Math.min(maxD, maxD >= 15 ? 9 : Math.max(3, maxD - 2)));
+    setResSlot(1);
+    setCompareView('optimized');
+    setActiveDrawer('none');
+  }, [resultScenario?.id, resultScenario?.days]);
+
+  // Fetch paired optimized & baseline topology for In-Canvas Result Mode
+  useEffect(() => {
+    if (!resultScenario) return;
+    let active = true;
+    Promise.all([
+      api.getTopology(resultScenario.id, resDay, resSlot, false),
+      api.getTopology(resultScenario.id, resDay, resSlot, true),
+    ]).then(([opt, base]) => {
+      if (!active) return;
+      setOptTopo(opt);
+      setBaseTopo(base);
+    });
+    return () => {
+      active = false;
+    };
+  }, [resultScenario, resDay, resSlot]);
 
   useEffect(() => {
-    if (tourTrigger > 0) {
-      setActiveDrawer('none');
-      setTourOpen(true);
-    }
-  }, [tourTrigger]);
+    if (!resPlaying || !resultScenario) return;
+    const maxD = resultScenario.days || 7;
+    const t = window.setInterval(() => setResDay((d) => (d >= maxD ? 1 : d + 1)), 2200);
+    return () => window.clearInterval(t);
+  }, [resPlaying, resultScenario]);
 
   // Auto-dismiss toast after 4s
   useEffect(() => {
@@ -377,6 +415,7 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
       setToast({ type: 'ok', text: '已清空站点，点击左侧「加站点」自由绘制！' });
     }
     setActiveDrawer('none');
+    onChangeCanvasResultId(null);
   };
 
   const handleUpload = async (file: File) => {
@@ -410,6 +449,7 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   const handleDeleteScenario = async (id: string) => {
     try {
       await api.deleteScenario(id);
+      if (canvasResultId === id) onChangeCanvasResultId(null);
       onScenariosChanged();
       setToast({ type: 'ok', text: '已删除该方案' });
     } catch (err) {
@@ -434,6 +474,26 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
         activeDrawer={activeDrawer}
         onOpenPhysics={() => setActiveDrawer((d) => (d === 'physics' ? 'none' : 'physics'))}
         onOpenLibrary={() => setActiveDrawer((d) => (d === 'library' ? 'none' : 'library'))}
+        resultView={
+          resultScenario
+            ? {
+                scenario: resultScenario,
+                optTopo,
+                baseTopo,
+                compareView,
+                onChangeCompareView: setCompareView,
+                day: resDay,
+                maxDays: resultScenario.days || 7,
+                slot: resSlot,
+                playing: resPlaying,
+                onChangeDay: setResDay,
+                onChangeSlot: setResSlot,
+                onTogglePlay: () => setResPlaying((p) => !p),
+                onExitResult: () => onChangeCanvasResultId(null),
+                onOpenBillPage: () => onInspectScenario(resultScenario.id),
+              }
+            : null
+        }
       />
 
       {/* Crisp floating toast notification */}
@@ -985,11 +1045,11 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
         </div>
       )}
 
-      {/* 4-step interactive Spotlight Onboarding Guide */}
+      {/* 4-step interactive Spotlight Onboarding Guide (controlled by App.tsx so it NEVER re-pops on tab switch!) */}
       <OnboardingGuide
         open={tourOpen}
-        onClose={() => setTourOpen(false)}
-        onComplete={() => setTourOpen(false)}
+        onClose={onCloseTour}
+        onComplete={onCloseTour}
       />
     </div>
   );
