@@ -140,8 +140,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   color: 'var(--text-secondary)',
                 }}
               >
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">新手指引</span>
+                <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
+                <span className="hidden sm:inline">新手指引</span>
               </button>
             )}
 

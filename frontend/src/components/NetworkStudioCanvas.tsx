@@ -69,6 +69,67 @@ export const STARTER_3HUB_REGIONAL: CustomNetworkSpec = {
   ],
 };
 
+function buildMegaHubCluster(
+  hubId: string,
+  hubName: string,
+  hx: number,
+  hy: number,
+  stopNames: [string, string, string, string, string, string]
+): { hub: CustomHubSpec; stops: CustomStopSpec[]; pairs: Array<{ from: string; to: string; distance_km: number }> } {
+  const hNum = parseInt(hubId.replace(/\D/g, ''), 10) || 1;
+  const prefix = `L${String(hNum).padStart(2, '0')}`;
+  const layout: Array<{ dx: number; dy: number; km: number; kind: '30T' | '14T'; am: number; pm: number; peak: number }> = [
+    { dx: -92, dy: -56, km: 146, kind: '30T', am: 74, pm: 82, peak: 2.0 },
+    { dx: -102, dy: 28, km: 154, kind: '30T', am: 68, pm: 76, peak: 1.9 },
+    { dx: -18, dy: 96, km: 138, kind: '30T', am: 80, pm: 88, peak: 2.2 },
+    { dx: 82, dy: 58, km: 104, kind: '14T', am: 42, pm: 48, peak: 1.7 },
+    { dx: 96, dy: -26, km: 96, kind: '14T', am: 36, pm: 42, peak: 1.6 },
+    { dx: 16, dy: -94, km: 112, kind: '14T', am: 44, pm: 50, peak: 1.8 },
+  ];
+  const stops: CustomStopSpec[] = stopNames.map((name, idx) => {
+    const l = layout[idx];
+    return {
+      id: `${prefix}0${idx + 1}`,
+      hub_id: hubId,
+      name,
+      x: hx + l.dx,
+      y: hy + l.dy,
+      distance_km: l.km,
+      vehicle_type: l.kind,
+      am_cages: l.am,
+      pm_cages: l.pm,
+      frequency: '每日',
+      peak_multiplier: l.peak,
+    };
+  });
+  return {
+    hub: { id: hubId, name: hubName, x: hx, y: hy, large_fleet: 18, small_fleet: 12 },
+    stops,
+    pairs: [
+      { from: `${prefix}01`, to: `${prefix}02`, distance_km: 44 },
+      { from: `${prefix}03`, to: `${prefix}04`, distance_km: 46 },
+      { from: `${prefix}05`, to: `${prefix}06`, distance_km: 45 },
+    ],
+  };
+}
+
+const _MEGA_CLUSTERS = [
+  buildMegaHubCluster('H01', '华北中心', -420, -195, ['廊坊枢纽', '天津港站', '保定西站', '唐山物流', '沧州南站', '石家庄东']),
+  buildMegaHubCluster('H02', '东北中心', -140, -215, ['沈阳北站', '鞍山干线', '大连港站', '长春物流', '吉林东站', '营口港站']),
+  buildMegaHubCluster('H03', '华东中心', 145, -195, ['苏州东站', '无锡新区', '昆山花桥', '嘉兴港站', '宁波北站', '南通港站']),
+  buildMegaHubCluster('H04', '华中中心', 425, -185, ['郑州港站', '洛阳西站', '武汉东西', '襄阳北站', '长沙南站', '岳阳港站']),
+  buildMegaHubCluster('H05', '西南中心', -420, 195, ['成都双流', '绵阳高新', '重庆两江', '泸州港站', '贵阳北站', '昆明空港']),
+  buildMegaHubCluster('H06', '西北中心', -140, 215, ['西安国际', '咸阳空港', '宝鸡西站', '兰州新区', '银川物流', '西宁东站']),
+  buildMegaHubCluster('H07', '华南中心', 145, 195, ['广州白云', '佛山南海', '东莞虎门', '深圳前海', '惠州仲恺', '中山港站']),
+  buildMegaHubCluster('H08', '东南中心', 425, 185, ['福州马尾', '泉州晋江', '厦门海沧', '漳州南站', '南昌高新', '赣州港站']),
+];
+
+export const STARTER_8HUB_48STOPS: CustomNetworkSpec = {
+  hubs: _MEGA_CLUSTERS.map((c) => c.hub),
+  stops: _MEGA_CLUSTERS.flatMap((c) => c.stops),
+  pair_distance_overrides: _MEGA_CLUSTERS.flatMap((c) => c.pairs),
+};
+
 export const STARTER_EMPTY_1HUB: CustomNetworkSpec = {
   hubs: [{ id: 'H01', name: '中心仓 A', x: 0, y: 0, large_fleet: 14, small_fleet: 8 }],
   stops: [],
@@ -132,6 +193,7 @@ interface NetworkStudioCanvasProps {
   days: number;
   unloadMin?: number;
   timeRules?: TimeRulesMeta;
+  fitKey?: number;
   onOpenPhysics: () => void;
   onOpenLibrary: () => void;
   activeDrawer: 'none' | 'physics' | 'library';
@@ -151,6 +213,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   days,
   unloadMin = 18,
   timeRules = DEFAULT_TIME_RULES,
+  fitKey = 0,
   onOpenPhysics,
   onOpenLibrary,
   activeDrawer,
@@ -171,18 +234,15 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1);
 
   useEffect(() => {
+    if (!isResult || !resultView?.scenario.id) return;
     setFocusHub('ALL');
     setHoveredCardId(null);
     setSelectedCardId(null);
-    if (resultView?.scenario.id) {
-      const reduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      setSimMinute(Math.min(1439, effectiveTimeRules.day_dep_min + 35));
-      setSimPlaying(!reduced);
-    }
+    setSimMinute(Math.min(1439, effectiveTimeRules.day_dep_min + 35));
+    // Always auto-play live trucks immediately on entering Result Mode (no manual Play click required!)
+    setSimPlaying(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resultView?.scenario.id]);
+  }, [isResult, resultView?.scenario.id]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [tool, setTool] = useState<StudioTool>('select');
   const [selected, setSelected] = useState<{ kind: 'hub' | 'stop'; id: string } | null>(null);
@@ -246,12 +306,19 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
     }
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
-    const spanX = Math.max(180, maxX - minX + 160);
-    const spanY = Math.max(160, maxY - minY + 140);
-    const z = clamp(Math.min((viewSize.w - 220) / spanX, (viewSize.h - 140) / spanY), 0.75, 2.8);
+    const spanX = Math.max(180, maxX - minX + 180);
+    const spanY = Math.max(160, maxY - minY + 160);
+    const z = clamp(Math.min((viewSize.w - 220) / spanX, (viewSize.h - 140) / spanY), 0.42, 2.8);
     setZoom(z);
     setPan({ x: -cx * z, y: -cy * z });
   }, [network.hubs, network.stops, viewSize.w, viewSize.h]);
+
+  useEffect(() => {
+    if (fitKey > 0 && !isResult) {
+      fitView();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey]);
 
   const worldToScreen = useCallback(
     (wx: number, wy: number) => ({
@@ -711,7 +778,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
       const spanY = Math.max(150, maxY - minY + 110);
       const availW = Math.max(460, viewSize.w - 390);
       const availH = Math.max(360, viewSize.h - 150);
-      const z = clamp(Math.min(availW / spanX, availH / spanY), 0.78, 2.5);
+      const z = clamp(Math.min(availW / spanX, availH / spanY), 0.44, 2.5);
       setZoom(z);
       // Center inside left area leaving room for right 346px panel
       setPan({ x: -cx * z - 165, y: -cy * z + 6 });
@@ -857,7 +924,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.1 : 0.91;
-    setZoom((z) => clamp(z * factor, 0.55, 3.2));
+    setZoom((z) => clamp(z * factor, 0.38, 3.2));
   };
 
   const selectedHub = selected?.kind === 'hub' ? hubMap.get(selected.id) ?? null : null;
@@ -930,6 +997,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
   }, [editingStop, hubMap, worldToScreen]);
 
   const anyWeightLimit = largeLimiting === 'weight' || smallLimiting === 'weight';
+  const isMegaOverview = displayGraph.stops.length > 24 && focusHub === 'ALL' && zoom < 1.15;
 
   return (
     <div
@@ -1141,7 +1209,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                 strokeDasharray={s.frequency === '每日' ? undefined : '6 4'}
                 strokeLinecap="round"
               />
-              {/* Clickable distance badge right on the line */}
+              {/* Clickable distance badge right on the line (hidden in mega overview unless selected) */}
+              {(!isMegaOverview || isSel) && (
               <g
                 transform={`translate(${midX}, ${midY})`}
                 className="cursor-pointer"
@@ -1177,6 +1246,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                   {s.distance_km}km
                 </text>
               </g>
+              )}
             </g>
           );
         })}
@@ -1192,7 +1262,9 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           const badgeColor = isLarge ? '#0071e3' : '#0284c7';
           const inHubFilter = !isResult || focusHub === 'ALL' || s.hub_id === focusHub;
           const activeCard =
-            isResult && savingsData ? savingsData.cards.find((c) => c.id === (hoveredCardId ?? selectedCardId)) : null;
+            isResult && savingsData
+              ? savingsData.cards.find((c) => c.id === (hoveredCardId ?? selectedCardId)) ?? null
+              : null;
           const touched = activeCard ? activeCard.stops.includes(s.id) : true;
           const stopDimmed = isResult && (!inHubFilter || (activeCard !== null && !touched));
 
@@ -1231,8 +1303,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
               <circle r={isResult ? 9.5 : 13} fill="var(--bg-surface)" stroke={badgeColor} strokeWidth={isSel ? 3 : 2.2} />
               <circle r={isResult ? 3.5 : 4.5} fill={badgeColor} />
 
-              {/* Crisp floating label capsule below stop + LIVE SLA traffic-light / arrival stamp */}
-              {(!isResult || displayGraph.stops.length <= 24 || focusHub !== 'ALL' || touched) && (() => {
+              {/* Crisp floating label capsule below stop (compact name chip in mega overview) */}
+              {((!isResult && (!isMegaOverview || isSel)) || (isResult && (!isMegaOverview || (activeCard !== null && touched)))) && (() => {
                 const editSla = !isResult && editStop ? estimateStopSla(editStop, effectiveTimeRules, unloadMin) : null;
                 const liveSt = isResult ? liveStopStatus.get(s.id) : null;
                 const slaDotColor = editSla
@@ -1301,6 +1373,29 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                         {liveSt.label}
                       </text>
                     )}
+                  </g>
+                );
+              })()}
+              {!isResult && isMegaOverview && !isSel && editStop && (() => {
+                const editSla = estimateStopSla(editStop, effectiveTimeRules, unloadMin);
+                const dotColor = editSla.worstStatus === 'late' ? '#dc2626' : editSla.worstStatus === 'tight' ? '#d97706' : '#059669';
+                return (
+                  <g transform="translate(0, 14)">
+                    <rect
+                      x="-32"
+                      y="0"
+                      width="64"
+                      height="16"
+                      rx="8"
+                      fill="var(--bg-surface)"
+                      fillOpacity="0.92"
+                      stroke={editSla.worstStatus === 'late' ? '#dc2626' : 'var(--border-hairline)'}
+                      strokeWidth="0.9"
+                    />
+                    <circle cx="-23" cy="8" r="2.6" fill={dotColor} />
+                    <text x="4" y="11" textAnchor="middle" fontSize="8.2" fontWeight="700" fill="var(--text-primary)">
+                      {s.name}
+                    </text>
                   </g>
                 );
               })()}
@@ -1446,7 +1541,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
 
                   return (
                     <g
-                      transform={`translate(${live.x.toFixed(1)}, ${live.y.toFixed(1)})`}
+                      transform={`translate(${live.x.toFixed(1)}, ${live.y.toFixed(1)})${isMegaOverview && !isExplicitlyFocused ? ' scale(0.8)' : ''}`}
                       opacity={isRet ? 0.72 : 1}
                       filter="url(#truck-shadow)"
                     >
@@ -1526,7 +1621,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                         </text>
                       </g>
 
-                      {/* Plain-Chinese action / fleet label pill below truck */}
+                      {/* Plain-Chinese action / fleet label pill below truck (hidden on unfocused trucks in mega national overview for zero clutter) */}
+                      {(!isMegaOverview || isExplicitlyFocused) && (
                       <g transform="translate(0, 21)">
                         <rect
                           x={-labelW / 2}
@@ -1542,6 +1638,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
                           {truckLabel}
                         </text>
                       </g>
+                      )}
                     </g>
                   );
                 })()}
@@ -1701,8 +1798,8 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           onExitResult={resultView.onExitResult}
           onOpenBillPage={resultView.onOpenBillPage}
           zoom={zoom}
-          onZoomIn={() => setZoom((z) => clamp(z * 1.18, 0.55, 3.2))}
-          onZoomOut={() => setZoom((z) => clamp(z * 0.85, 0.55, 3.2))}
+          onZoomIn={() => setZoom((z) => clamp(z * 1.18, 0.38, 3.2))}
+          onZoomOut={() => setZoom((z) => clamp(z * 0.85, 0.38, 3.2))}
           onFitView={() => focusHubView('ALL')}
         />
       )}
@@ -2211,7 +2308,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
 
         <div className="pointer-events-auto flex items-center gap-1 p-1 rounded-full border studio-floating-panel">
           <button
-            onClick={() => setZoom((z) => clamp(z * 0.85, 0.55, 3.2))}
+            onClick={() => setZoom((z) => clamp(z * 0.85, 0.38, 3.2))}
             className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/5 cursor-pointer"
             title="缩小"
           >
@@ -2219,7 +2316,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           </button>
           <span className="text-[11px] font-bold tabular-nums w-11 text-center">{Math.round((zoom / 2.2) * 100)}%</span>
           <button
-            onClick={() => setZoom((z) => clamp(z * 1.18, 0.55, 3.2))}
+            onClick={() => setZoom((z) => clamp(z * 1.18, 0.38, 3.2))}
             className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/5 cursor-pointer"
             title="放大"
           >

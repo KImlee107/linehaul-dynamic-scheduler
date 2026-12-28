@@ -20,9 +20,9 @@ import {
   NetworkStudioCanvas,
   STARTER_1HUB_6STOPS,
   STARTER_3HUB_REGIONAL,
+  STARTER_8HUB_48STOPS,
   STARTER_EMPTY_1HUB,
 } from '../components/NetworkStudioCanvas';
-import { OnboardingGuide } from '../components/OnboardingGuide';
 import { DEFAULT_TIME_RULES, minToTimeInput, timeInputToMin } from '../utils/routeSavings';
 import { TruckPhysicsBentoCard, calcEffectiveCap } from '../components/TruckPhysicsBentoCard';
 import type {
@@ -140,8 +140,13 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
   onScenariosChanged,
 }) => {
   const [network, setNetwork] = useState<CustomNetworkSpec>(() => cloneNet(STARTER_1HUB_6STOPS));
+  const [fitKey, setFitKey] = useState(0);
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'physics' | 'library'>('none');
   const [libTab, setLibTab] = useState<'templates' | 'upload' | 'saved'>('templates');
+
+  useEffect(() => {
+    if (tourOpen) setActiveDrawer('none');
+  }, [tourOpen]);
 
   // In-canvas Result Mode state (default to 24h full day so Day & Night waves both run!)
   const [compareView, setCompareView] = useState<'optimized' | 'baseline'>('optimized');
@@ -413,7 +418,7 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
     );
   }, [isBusy, network.stops.length, handleSolve, onRenderHeaderAction]);
 
-  const loadTemplate = (kind: 'starter' | 'heavy' | 'regional' | 'empty') => {
+  const loadTemplate = (kind: 'starter' | 'heavy' | 'regional' | 'mega' | 'empty') => {
     if (kind === 'starter') {
       setNetwork(cloneNet(STARTER_1HUB_6STOPS));
       setCageWeightKg(48.6);
@@ -440,6 +445,14 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
       setDays(7);
       setCustomLabel('3中心·12站区域协作网');
       setToast({ type: 'ok', text: '已载入「3 中心 · 12 站点」区域协同路网' });
+    } else if (kind === 'mega') {
+      setNetwork(cloneNet(STARTER_8HUB_48STOPS));
+      setCageWeightKg(48.6);
+      setLargePayloadTons(18);
+      setSmallPayloadTons(8);
+      setDays(7);
+      setCustomLabel('全国干线枢纽网（8中心·48站）');
+      setToast({ type: 'ok', text: '已载入「8 中心 · 48 站点」全国超大干线枢纽网！可滚轮缩放或点任意中心聚焦。' });
     } else {
       setNetwork(cloneNet(STARTER_EMPTY_1HUB));
       setCustomLabel('自绘新路网');
@@ -447,6 +460,7 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
     }
     setActiveDrawer('none');
     onChangeCanvasResultId(null);
+    setFitKey((k) => k + 1);
   };
 
   const handleUpload = async (file: File) => {
@@ -503,6 +517,7 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
         smallLimiting={smallPhys.limiting}
         days={days}
         unloadMin={unloadMin}
+        fitKey={fitKey}
         timeRules={{
           ...DEFAULT_TIME_RULES,
           large_speed_kmh: largeSpeedKmh,
@@ -970,6 +985,12 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
                     desc: '沪东、苏南、浙北三中心协同布局，体验多中心画布管理与求解。',
                   },
                   {
+                    id: 'mega' as const,
+                    title: '超大全国网：8 中心 · 48 站点',
+                    desc: '48 站全国尺度（华北/东北/华东/华中/西南/西北/华南/东南），体验多中心串点与全国动态车流！',
+                    badge: '48站·全国尺度',
+                  },
+                  {
                     id: 'empty' as const,
                     title: '清空重画：从零自建路网',
                     desc: '只保留 1 个空中心，用左侧「加中心 / 加站点」自由画你的真实网络。',
@@ -979,11 +1000,21 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
                     key={tpl.id}
                     onClick={() => loadTemplate(tpl.id)}
                     className="apple-press w-full p-3.5 rounded-2xl border text-left space-y-1 cursor-pointer hover:border-[#0071e3]"
-                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: tpl.id === 'mega' ? 'var(--accent-primary)' : 'var(--border-hairline)' }}
                   >
-                    <div className="font-bold flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
-                      {tpl.title}
+                    <div className="font-bold flex items-center justify-between gap-1.5">
+                      <span className="flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
+                        {tpl.title}
+                      </span>
+                      {'badge' in tpl && tpl.badge && (
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--accent-primary-soft)', color: 'var(--accent-primary)' }}
+                        >
+                          {tpl.badge}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       {tpl.desc}
@@ -1156,12 +1187,6 @@ export const ConfigSolvePage: React.FC<ConfigSolvePageProps> = ({
         </div>
       )}
 
-      {/* 4-step interactive Spotlight Onboarding Guide (controlled by App.tsx so it NEVER re-pops on tab switch!) */}
-      <OnboardingGuide
-        open={tourOpen}
-        onClose={onCloseTour}
-        onComplete={onCloseTour}
-      />
     </div>
   );
 };

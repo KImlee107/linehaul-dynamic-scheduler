@@ -27,20 +27,20 @@ const TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="tool-add"]',
     title: '像搭积木一样自由加中心、加站点',
     desc: '点左侧「加中心」或「加站点」，再点画布任意空位就能新建线路。点中任意站点后，右侧小卡片可以改名字、早晚班货量、大促倍率和站点间串点距离。',
-    tip: '想从零开始？点「案例导入」→「清空重画」',
+    tip: '支持「8 中心 · 48 站点」超大全国案例，点「案例导入」一键体验',
     placement: 'right',
   },
   {
     selector: '[data-tour="tool-physics"]',
-    title: '自定义货车载重与单笼货重',
-    desc: '点左侧「车型载重」抽屉，自由修改大车/小车名称、额定载重（吨）、车厢容积（笼）和单笼平均货重（kg），实时看见「泡货限体积」还是「重货限载重」！',
+    title: '自定义车型载重与 24h 配送时效',
+    desc: '点左侧「车型时效」抽屉，自由调大/小车载重、容积、65/80 km/h 车速、昼夜发车与晚高峰拥堵，画布即时亮起红绿灯预警！',
     tip: '抽屉内还能调排班天数、波动剧本和运价规则',
     placement: 'right',
   },
   {
     selector: '[data-tour="solve-cta"]',
-    title: '一键排班，原地看动态省钱对比',
-    desc: '点右上角蓝色「一键排班求解」，画布原地就会亮起动态车流与合并车辆徽标！可以直接切换「优化前 vs 优化后」，看每条线帮你砍掉了几辆外包车、省了多少钱和减排多少 CO₂。',
+    title: '一键排班，自动开跑 24h 动态对比',
+    desc: '点右上角蓝色「一键排班求解」，画布原地自动开跑 24h 动态小货车动画！可直接切换「优化前 vs 优化后」，一眼看懂串点蓝弧、换型车型、砍外包与减排 CO₂。',
     tip: '顶部「? 新手指引」随时可以重新打开本教程',
     placement: 'bottom-left',
   },
@@ -67,18 +67,25 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ open, onClose,
       }
       const el = document.querySelector(sel);
       if (el) {
-        setRect(el.getBoundingClientRect());
-      } else {
-        setRect(null);
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          setRect(r);
+          return;
+        }
       }
+      setRect(null);
     };
     updateRect();
+    const rafId = window.requestAnimationFrame(updateRect);
+    const timerId = window.setTimeout(updateRect, 150);
     window.addEventListener('resize', updateRect);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
       window.removeEventListener('resize', updateRect);
       window.removeEventListener('keydown', onKey);
     };
@@ -137,7 +144,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ open, onClose,
   };
 
   return (
-    <div className="fixed inset-0 z-50 pointer-events-auto">
+    <div className="fixed inset-0 z-[70] pointer-events-auto">
       {/* Subtle scrim */}
       <div
         className="absolute inset-0 transition-opacity duration-200"

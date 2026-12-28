@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api/client';
 import { AppShell } from './components/AppShell';
-import { ONBOARDING_STORAGE_KEY } from './components/OnboardingGuide';
+import { OnboardingGuide, ONBOARDING_STORAGE_KEY } from './components/OnboardingGuide';
 import { ConfigSolvePage } from './pages/ConfigSolvePage';
 import { DeepAnalyticsPage } from './pages/DeepAnalyticsPage';
 import { ScheduleViewPage } from './pages/ScheduleViewPage';
@@ -21,18 +21,28 @@ export const App: React.FC = () => {
 
   const [activeJob, setActiveJob] = useState<SolverJobState | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
+  const checkedTourOnceRef = useRef(false);
 
-  // Open onboarding ONLY ONCE on very first visit (never re-pops on tab switches!)
+  // Open onboarding ONLY ONCE on very first visit AFTER dashboard & canvas are ready (never re-pops on tab switches!)
   useEffect(() => {
+    if (checkedTourOnceRef.current || !dashboard || !analytics) return;
+    checkedTourOnceRef.current = true;
     try {
       if (!window.localStorage.getItem(ONBOARDING_STORAGE_KEY)) {
-        const t = window.setTimeout(() => setTourOpen(true), 320);
+        const t = window.setTimeout(() => setTourOpen(true), 380);
         return () => window.clearTimeout(t);
       }
     } catch {
       // ignore storage errors
     }
-  }, []);
+  }, [dashboard, analytics]);
+
+  // Auto-dismiss completed job toast so it never lingers on top of the bottom 24h scrubber bar
+  useEffect(() => {
+    if (activeJob?.status !== 'completed') return;
+    const t = window.setTimeout(() => setActiveJob(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [activeJob?.status, activeJob?.job_id]);
 
   const handleCloseTour = useCallback(() => {
     try {
@@ -138,11 +148,13 @@ export const App: React.FC = () => {
   );
 
   const handleReplayTour = useCallback(() => {
+    setCanvasResultId(null);
     setPage('configure');
     setTourOpen(true);
   }, []);
 
   return (
+    <>
     <AppShell
       activePage={page}
       onNavigate={handleNavigate}
@@ -205,6 +217,14 @@ export const App: React.FC = () => {
         </>
       )}
     </AppShell>
+    {dashboard && analytics && (
+      <OnboardingGuide
+        open={tourOpen}
+        onClose={handleCloseTour}
+        onComplete={handleCloseTour}
+      />
+    )}
+    </>
   );
 };
 
