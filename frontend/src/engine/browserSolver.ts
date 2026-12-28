@@ -527,7 +527,7 @@ class BrowserScenarioStoreImpl {
     }
     const allowConsol = effStrategy !== 'direct_dyn';
     const allowSwap = effStrategy === 'mixed_cost' || effStrategy === 'mixed_prot';
-    const maxExtra = config.max_extra ?? 60;
+    const maxExtra = config.max_extra ?? 68;
     const outMult = Math.max(1.1, Math.min(3.0, config.outsourcing_multiplier || 1.5));
     const underUnit = Math.max(0, config.underload_unit_cost ?? 9);
     const overUnit = Math.max(0, config.overflow_unit_cost ?? 12);
@@ -747,13 +747,82 @@ class BrowserScenarioStoreImpl {
       const used = new Set<string>();
       const outTrips: TripPlanCandidate[] = [];
 
-      // Candidate 2-stop pairs sorted by savings
+      // Candidate 2-stop pairs sorted by savings (supports single-truck, multi-truck homogeneous & mixed 30T+14T serial corridors!)
       const pairCandidates: Array<{
         a: { stop: CustomStopSpec; cages: number };
         b: { stop: CustomStopSpec; cages: number };
         saving: number;
-        trip: TripPlanCandidate;
+        trips: TripPlanCandidate[];
       }> = [];
+
+      const evalSerialTiming = (
+        first: CustomStopSpec,
+        second: CustomStopSpec,
+        kind: '30T' | '14T'
+      ) => {
+        const depMin = slot === 1 ? dayDepMin : nightDepMin;
+        const effSpd = Math.max(25, (kind === '14T' ? smallSpeedKmh : largeSpeedKmh) * (slot === 1 ? dayCong : nightCong));
+        const leg1 = first.distance_km;
+        const leg2 = legKmBetween(first, second);
+        const d1 = driveMin(leg1, effSpd);
+        const d2 = driveMin(leg2, effSpd);
+        const d2Direct = driveMin(second.distance_km, effSpd);
+        const extra = d1 + unloadMin + d2 - d2Direct;
+        const arr1 = depMin + d1;
+        const fin1 = arr1 + unloadMin;
+        const arr2 = fin1 + d2;
+        const fin2 = arr2 + unloadMin;
+        const returnMin = fin2 + d2Direct;
+        const sla1 = slot === 1 ? (first.day_sla_min ?? daySlaMin) : (first.night_sla_min ?? nightSlaMin);
+        const sla2 = slot === 1 ? (second.day_sla_min ?? daySlaMin) : (second.night_sla_min ?? nightSlaMin);
+        if (extra > maxExtra || fin1 > sla1 || fin2 > sla2 || returnMin > returnCurfewMin) return null;
+        return {
+          km: leg1 + leg2,
+          depMin,
+          effSpd: Math.round(effSpd * 10) / 10,
+          stopEtas: [
+            { stop_id: first.id, arrive_min: arr1, finish_min: fin1, sla_min: sla1, late_min: 0 },
+            { stop_id: second.id, arrive_min: arr2, finish_min: fin2, sla_min: sla2, late_min: 0 },
+          ],
+          returnMin,
+        };
+      };
+
+      const splitBalancedLoads = (total: number, caps: number[]): number[] | null => {
+        if (!caps.length || total <= 0) return null;
+        const maxSum = caps.reduce((s, c) => s + c, 0);
+        if (total > maxSum) return null;
+        const loads = new Array<number>(caps.length).fill(0);
+        const minTargets = caps.map((c) => Math.round(c * underThr));
+        const sumMin = minTargets.reduce((s, v) => s + v, 0);
+        if (total >= sumMin) {
+          for (let k = 0; k < caps.length; k++) loads[k] = minTargets[k];
+          const extra = total - sumMin;
+          const headrooms = caps.map((c, k) => c - minTargets[k]);
+          const totalHead = headrooms.reduce((s, v) => s + v, 0);
+          if (totalHead > 0 && extra > 0) {
+            for (let k = 0; k < caps.length; k++) {
+              loads[k] += Math.min(headrooms[k], Math.floor((extra * headrooms[k]) / totalHead));
+            }
+          }
+        } else {
+          for (let k = 0; k < caps.length; k++) {
+            loads[k] = Math.min(caps[k], Math.floor((total * caps[k]) / maxSum));
+          }
+        }
+        let rem = total - loads.reduce((s, v) => s + v, 0);
+        let idx = 0;
+        while (rem > 0 && idx < caps.length * 6) {
+          const k = idx % caps.length;
+          if (loads[k] < caps[k]) {
+            loads[k] += 1;
+            rem -= 1;
+          }
+          idx++;
+        }
+        if (loads.some((l) => l <= 0)) return null;
+        return loads;
+      };
 
       for (let i = 0; i < activeStops.length; i++) {
         for (let j = i + 1; j < activeStops.length; j++) {
@@ -766,53 +835,42 @@ class BrowserScenarioStoreImpl {
             ? ['30T', '14T']
             : [itemA.stop.vehicle_type];
 
-          let bestPairTrip: TripPlanCandidate | null = null;
+          let bestPairTrips: TripPlanCandidate[] | null = null;
           let bestPairCost = Infinity;
 
-          for (const kind of allowedKinds) {
-            if (totalCages > capMap[kind]) continue;
-            // Pick best visiting order
-            const orders: Array<[CustomStopSpec, CustomStopSpec]> = [
-              [itemA.stop, itemB.stop],
-              [itemB.stop, itemA.stop],
-            ];
-            for (const [first, second] of orders) {
-              const depMin = slot === 1 ? dayDepMin : nightDepMin;
-              const effSpd = Math.max(25, (kind === '14T' ? smallSpeedKmh : largeSpeedKmh) * (slot === 1 ? dayCong : nightCong));
-              const leg1 = first.distance_km;
-              const leg2 = legKmBetween(first, second);
-              const d1 = driveMin(leg1, effSpd);
-              const d2 = driveMin(leg2, effSpd);
-              const d2Direct = driveMin(second.distance_km, effSpd);
-              const extra = d1 + unloadMin + d2 - d2Direct;
-              const arr1 = depMin + d1;
-              const fin1 = arr1 + unloadMin;
-              const arr2 = fin1 + d2;
-              const fin2 = arr2 + unloadMin;
-              const returnMin = fin2 + d2Direct;
-              const sla1 = slot === 1 ? (first.day_sla_min ?? daySlaMin) : (first.night_sla_min ?? nightSlaMin);
-              const sla2 = slot === 1 ? (second.day_sla_min ?? daySlaMin) : (second.night_sla_min ?? nightSlaMin);
-              // HARD SLA GUARD: forbid any serial consolidation that breaches either stop's deadline or curfew!
-              if (extra > maxExtra || fin1 > sla1 || fin2 > sla2 || returnMin > returnCurfewMin) continue;
+          const orders: Array<[CustomStopSpec, CustomStopSpec]> = [
+            [itemA.stop, itemB.stop],
+            [itemB.stop, itemA.stop],
+          ];
 
-              const km = leg1 + leg2;
-              const { tripCost, underloadCost } = calcOwnCost(
-                km,
-                rateMap[kind],
-                minMap[kind],
-                totalCages,
-                capMap[kind],
-                underThr,
-                underUnit
-              );
-              const c = tripCost + underloadCost;
-              if (c < bestPairCost) {
-                bestPairCost = c;
-                bestPairTrip = {
+          for (const [first, second] of orders) {
+            // 1. Homogeneous serial fleets: 1..3 trucks of same class
+            for (const kind of allowedKinds) {
+              const nTrucks = Math.ceil(totalCages / capMap[kind]);
+              if (nTrucks < 1 || nTrucks > 3) continue;
+              const tm = evalSerialTiming(first, second, kind);
+              if (!tm) continue;
+              const caps = new Array<number>(nTrucks).fill(capMap[kind]);
+              const loads = splitBalancedLoads(totalCages, caps);
+              if (!loads) continue;
+              const candidateTrips: TripPlanCandidate[] = [];
+              let totalCost = 0;
+              for (const take of loads) {
+                const { tripCost, underloadCost } = calcOwnCost(
+                  tm.km,
+                  rateMap[kind],
+                  minMap[kind],
+                  take,
+                  capMap[kind],
+                  underThr,
+                  underUnit
+                );
+                totalCost += tripCost + underloadCost;
+                candidateTrips.push({
                   kind,
-                  km,
+                  km: tm.km,
                   stops: [first, second],
-                  cages: totalCages,
+                  cages: take,
                   cap: capMap[kind],
                   tripCost,
                   underloadCost,
@@ -820,25 +878,83 @@ class BrowserScenarioStoreImpl {
                   isOutside: false,
                   isSerial: true,
                   nominalType: first.vehicle_type,
-                  depMin,
-                  stopEtas: [
-                    { stop_id: first.id, arrive_min: arr1, finish_min: fin1, sla_min: sla1, late_min: 0 },
-                    { stop_id: second.id, arrive_min: arr2, finish_min: fin2, sla_min: sla2, late_min: 0 },
-                  ],
-                  returnMin,
+                  depMin: tm.depMin,
+                  stopEtas: tm.stopEtas,
+                  returnMin: tm.returnMin,
                   lateMin: 0,
                   lateCost: 0,
-                  speedKmh: Math.round(effSpd * 10) / 10,
-                };
+                  speedKmh: tm.effSpd,
+                });
+              }
+              if (totalCost < bestPairCost) {
+                bestPairCost = totalCost;
+                bestPairTrips = candidateTrips;
+              }
+            }
+
+            // 2. Mixed 1×30T + 1×14T serial corridor when load sits neatly between 30T and 30T+14T
+            if (allowSwap && totalCages > capMap['30T'] && totalCages <= capMap['30T'] + capMap['14T']) {
+              const tmL = evalSerialTiming(first, second, '30T');
+              const tmS = evalSerialTiming(first, second, '14T');
+              if (tmL && tmS) {
+                const loads = splitBalancedLoads(totalCages, [capMap['30T'], capMap['14T']]);
+                if (loads) {
+                  const cL = calcOwnCost(tmL.km, rateMap['30T'], minMap['30T'], loads[0], capMap['30T'], underThr, underUnit);
+                  const cS = calcOwnCost(tmS.km, rateMap['14T'], minMap['14T'], loads[1], capMap['14T'], underThr, underUnit);
+                  const totalCost = cL.tripCost + cL.underloadCost + cS.tripCost + cS.underloadCost;
+                  if (totalCost < bestPairCost) {
+                    bestPairCost = totalCost;
+                    bestPairTrips = [
+                      {
+                        kind: '30T',
+                        km: tmL.km,
+                        stops: [first, second],
+                        cages: loads[0],
+                        cap: capMap['30T'],
+                        tripCost: cL.tripCost,
+                        underloadCost: cL.underloadCost,
+                        overflowCost: 0,
+                        isOutside: false,
+                        isSerial: true,
+                        nominalType: first.vehicle_type,
+                        depMin: tmL.depMin,
+                        stopEtas: tmL.stopEtas,
+                        returnMin: tmL.returnMin,
+                        lateMin: 0,
+                        lateCost: 0,
+                        speedKmh: tmL.effSpd,
+                      },
+                      {
+                        kind: '14T',
+                        km: tmS.km,
+                        stops: [first, second],
+                        cages: loads[1],
+                        cap: capMap['14T'],
+                        tripCost: cS.tripCost,
+                        underloadCost: cS.underloadCost,
+                        overflowCost: 0,
+                        isOutside: false,
+                        isSerial: true,
+                        nominalType: first.vehicle_type,
+                        depMin: tmS.depMin,
+                        stopEtas: tmS.stopEtas,
+                        returnMin: tmS.returnMin,
+                        lateMin: 0,
+                        lateCost: 0,
+                        speedKmh: tmS.effSpd,
+                      },
+                    ];
+                  }
+                }
               }
             }
           }
 
-          if (bestPairTrip) {
+          if (bestPairTrips) {
             const soloCost = (soloMap.get(itemA.stop.id)?.cost ?? 0) + (soloMap.get(itemB.stop.id)?.cost ?? 0);
             const saving = soloCost - bestPairCost;
             if (saving > 30) {
-              pairCandidates.push({ a: itemA, b: itemB, saving, trip: bestPairTrip });
+              pairCandidates.push({ a: itemA, b: itemB, saving, trips: bestPairTrips });
             }
           }
         }
@@ -849,7 +965,7 @@ class BrowserScenarioStoreImpl {
         if (used.has(cand.a.stop.id) || used.has(cand.b.stop.id)) continue;
         used.add(cand.a.stop.id);
         used.add(cand.b.stop.id);
-        outTrips.push(cand.trip);
+        outTrips.push(...cand.trips);
       }
 
       for (const item of activeStops) {

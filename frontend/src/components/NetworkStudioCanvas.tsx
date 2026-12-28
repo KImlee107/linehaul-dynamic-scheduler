@@ -40,25 +40,33 @@ export const STARTER_1HUB_6STOPS: CustomNetworkSpec = {
 
 export const STARTER_3HUB_REGIONAL: CustomNetworkSpec = {
   hubs: [
-    { id: 'H01', name: '沪东中心', x: -170, y: -20, large_fleet: 12, small_fleet: 8 },
-    { id: 'H02', name: '苏南中心', x: 0, y: 55, large_fleet: 12, small_fleet: 8 },
-    { id: 'H03', name: '浙北中心', x: 175, y: -25, large_fleet: 12, small_fleet: 8 },
+    { id: 'H01', name: '沪东中心', x: -195, y: -10, large_fleet: 12, small_fleet: 8 },
+    { id: 'H02', name: '苏南中心', x: 0, y: 40, large_fleet: 12, small_fleet: 8 },
+    { id: 'H03', name: '浙北中心', x: 195, y: -15, large_fleet: 12, small_fleet: 8 },
   ],
   stops: [
-    { id: 'L0101', hub_id: 'H01', name: '昆山花桥', x: -245, y: -88, distance_km: 108, vehicle_type: '30T', am_cages: 74, pm_cages: 82, frequency: '每日', peak_multiplier: 2.0 },
-    { id: 'L0102', hub_id: 'H01', name: '太仓港站', x: -260, y: 12, distance_km: 106, vehicle_type: '30T', am_cages: 64, pm_cages: 70, frequency: '每日', peak_multiplier: 1.8 },
-    { id: 'L0103', hub_id: 'H01', name: '嘉定西站', x: -205, y: 65, distance_km: 102, vehicle_type: '14T', am_cages: 42, pm_cages: 48, frequency: '每日', peak_multiplier: 1.7 },
-    { id: 'L0104', hub_id: 'H01', name: '青浦物流', x: -120, y: -110, distance_km: 114, vehicle_type: '14T', am_cages: 38, pm_cages: 42, frequency: '每日', peak_multiplier: 1.7 },
-    { id: 'L0201', hub_id: 'H02', name: '苏州东站', x: -58, y: 138, distance_km: 112, vehicle_type: '30T', am_cages: 76, pm_cages: 84, frequency: '每日', peak_multiplier: 2.1 },
-    { id: 'L0202', hub_id: 'H02', name: '无锡新区', x: 56, y: 145, distance_km: 118, vehicle_type: '30T', am_cages: 70, pm_cages: 76, frequency: '每日', peak_multiplier: 2.0 },
-    { id: 'L0203', hub_id: 'H02', name: '常熟北站', x: -18, y: -38, distance_km: 104, vehicle_type: '14T', am_cages: 40, pm_cages: 45, frequency: '每日', peak_multiplier: 1.8 },
-    { id: 'L0204', hub_id: 'H02', name: '江阴南站', x: 82, y: 20, distance_km: 100, vehicle_type: '14T', am_cages: 38, pm_cages: 42, frequency: '每日', peak_multiplier: 1.7 },
-    { id: 'L0301', hub_id: 'H03', name: '嘉兴港站', x: 155, y: -122, distance_km: 110, vehicle_type: '30T', am_cages: 72, pm_cages: 80, frequency: '每日', peak_multiplier: 2.0 },
-    { id: 'L0302', hub_id: 'H03', name: '杭州余杭', x: 256, y: -96, distance_km: 120, vehicle_type: '30T', am_cages: 80, pm_cages: 88, frequency: '每日', peak_multiplier: 2.2 },
-    { id: 'L0303', hub_id: 'H03', name: '湖州南站', x: 264, y: 28, distance_km: 116, vehicle_type: '14T', am_cages: 42, pm_cages: 46, frequency: '每日', peak_multiplier: 1.7 },
-    { id: 'L0304', hub_id: 'H03', name: '绍兴北站', x: 196, y: 80, distance_km: 118, vehicle_type: '14T', am_cages: 36, pm_cages: 40, frequency: '每日', peak_multiplier: 1.6 },
+    { id: 'L0101', hub_id: 'H01', name: '昆山花桥', x: -275, y: -96, distance_km: 142, vehicle_type: '30T', am_cages: 74, pm_cages: 82, frequency: '每日', peak_multiplier: 2.0 },
+    { id: 'L0102', hub_id: 'H01', name: '太仓港站', x: -300, y: -10, distance_km: 148, vehicle_type: '30T', am_cages: 64, pm_cages: 70, frequency: '每日', peak_multiplier: 1.8 },
+    { id: 'L0103', hub_id: 'H01', name: '嘉定西站', x: -255, y: 80, distance_km: 102, vehicle_type: '14T', am_cages: 42, pm_cages: 48, frequency: '每日', peak_multiplier: 1.7 },
+    { id: 'L0104', hub_id: 'H01', name: '青浦物流', x: -145, y: -104, distance_km: 108, vehicle_type: '14T', am_cages: 38, pm_cages: 42, frequency: '每日', peak_multiplier: 1.7 },
+    { id: 'L0201', hub_id: 'H02', name: '苏州东站', x: -62, y: 136, distance_km: 146, vehicle_type: '30T', am_cages: 76, pm_cages: 84, frequency: '每日', peak_multiplier: 2.1 },
+    { id: 'L0202', hub_id: 'H02', name: '无锡新区', x: 58, y: 140, distance_km: 152, vehicle_type: '30T', am_cages: 70, pm_cages: 76, frequency: '每日', peak_multiplier: 2.0 },
+    { id: 'L0203', hub_id: 'H02', name: '常熟北站', x: -34, y: -58, distance_km: 104, vehicle_type: '14T', am_cages: 40, pm_cages: 45, frequency: '每日', peak_multiplier: 1.8 },
+    { id: 'L0204', hub_id: 'H02', name: '江阴南站', x: 78, y: -22, distance_km: 100, vehicle_type: '14T', am_cages: 38, pm_cages: 42, frequency: '每日', peak_multiplier: 1.7 },
+    { id: 'L0301', hub_id: 'H03', name: '嘉兴港站', x: 175, y: -118, distance_km: 144, vehicle_type: '30T', am_cages: 72, pm_cages: 80, frequency: '每日', peak_multiplier: 2.0 },
+    { id: 'L0302', hub_id: 'H03', name: '杭州余杭', x: 288, y: -86, distance_km: 156, vehicle_type: '30T', am_cages: 80, pm_cages: 88, frequency: '每日', peak_multiplier: 2.2 },
+    { id: 'L0303', hub_id: 'H03', name: '湖州南站', x: 292, y: 34, distance_km: 106, vehicle_type: '14T', am_cages: 42, pm_cages: 46, frequency: '每日', peak_multiplier: 1.7 },
+    { id: 'L0304', hub_id: 'H03', name: '绍兴北站', x: 212, y: 92, distance_km: 112, vehicle_type: '14T', am_cages: 36, pm_cages: 40, frequency: '每日', peak_multiplier: 1.6 },
   ],
-  pair_distance_overrides: [],
+  pair_distance_overrides: [
+    { from: 'L0101', to: 'L0102', distance_km: 44 },
+    { from: 'L0101', to: 'L0104', distance_km: 48 },
+    { from: 'L0102', to: 'L0103', distance_km: 46 },
+    { from: 'L0201', to: 'L0202', distance_km: 44 },
+    { from: 'L0203', to: 'L0204', distance_km: 46 },
+    { from: 'L0301', to: 'L0302', distance_km: 45 },
+    { from: 'L0303', to: 'L0304', distance_km: 46 },
+  ],
 };
 
 export const STARTER_EMPTY_1HUB: CustomNetworkSpec = {
@@ -547,6 +555,138 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
     return out;
   }, [isResult, savingsData, resultView?.compareView, activeWaveSlot, liveRoutePositions, simMinute, effectiveTimeRules]);
 
+  // Exact single-wave cages per stop so 24h mode never shows doubled AM+PM cages alongside 1 wave's trucks
+  const activeWaveStopCages = useMemo(() => {
+    const out = new Map<string, number>();
+    if (!isResult || !savingsData) return out;
+    const baseWave = savingsData.baseRoutes.filter((r) => r.slot === activeWaveSlot);
+    if (baseWave.length > 0) {
+      for (const r of baseWave) {
+        if (r.stops.length === 1) {
+          out.set(r.stops[0], (out.get(r.stops[0]) ?? 0) + r.totalCages);
+        }
+      }
+      return out;
+    }
+    const optWave = savingsData.optRoutes.filter((r) => r.slot === activeWaveSlot);
+    for (const r of optWave) {
+      if (r.stops.length === 1) {
+        out.set(r.stops[0], (out.get(r.stops[0]) ?? 0) + r.totalCages);
+      }
+    }
+    return out;
+  }, [isResult, savingsData, activeWaveSlot]);
+
+  // Active-wave comparison summary for the instant top-left diff banner
+  const activeWaveStats = useMemo(() => {
+    if (!isResult || !savingsData) {
+      return { optSerialCnt: 0, optSwapCnt: 0, baseOutTrucks: 0, cutOutTrucks: 0, waveSaving: 0 };
+    }
+    const optWave = savingsData.optRoutes.filter((r) => r.slot === activeWaveSlot);
+    const baseWave = savingsData.baseRoutes.filter((r) => r.slot === activeWaveSlot);
+    const optSerialCnt = optWave.filter((r) => r.isSerial).length;
+    const optSwapCnt = optWave.filter(
+      (r) => r.actionKind === 'swap_down' || r.actionKind === 'swap_up' || r.actionKind === 'fast_rescue'
+    ).length;
+    const baseOutTrucks = baseWave.reduce((s, r) => s + r.outsideCount, 0);
+    const optOutTrucks = optWave.reduce((s, r) => s + r.outsideCount, 0);
+    const cutOutTrucks = Math.max(0, baseOutTrucks - optOutTrucks);
+    const baseCost = baseWave.reduce((s, r) => s + r.totalCost, 0);
+    const optCost = optWave.reduce((s, r) => s + r.totalCost, 0);
+    return {
+      optSerialCnt,
+      optSwapCnt,
+      baseOutTrucks,
+      cutOutTrucks,
+      waveSaving: Math.round(baseCost - optCost),
+    };
+  }, [isResult, savingsData, activeWaveSlot]);
+
+  // Pre-computed route geometries so SVG draws 4 strict Z-layers (trucks & badges NEVER clipped behind stop cards!)
+  const canvasRouteRenderData = useMemo(() => {
+    if (!isResult || !savingsData || !resultView) return [];
+    const activeRoutes: MergedCanvasRoute[] =
+      resultView.compareView === 'optimized' ? savingsData.optRoutes : savingsData.baseRoutes;
+    const canvasRoutes = activeRoutes.filter((r) => r.slot === activeWaveSlot);
+    const activeHighlightId = hoveredCardId ?? selectedCardId;
+
+    const routeMatchesHighlight = (r: MergedCanvasRoute) => {
+      if (!activeHighlightId) return true;
+      if (r.id === activeHighlightId) return true;
+      const targetCard = savingsData.cards.find((c) => c.id === activeHighlightId);
+      if (!targetCard) return false;
+      return r.stops.some((sid) => targetCard.stops.includes(sid));
+    };
+
+    return canvasRoutes
+      .map((r, rIdx) => {
+        const h = displayHubMap.get(r.hub);
+        if (!h) return null;
+        const pts = r.stops
+          .map((sid) => displayStopMap.get(sid))
+          .filter(Boolean)
+          .map((s) => ({ id: s!.id, ...worldToScreen(s!.x, s!.y) }));
+        if (!pts.length) return null;
+
+        const hPt = worldToScreen(h.x, h.y);
+        const inHubFilter = focusHub === 'ALL' || r.hub === focusHub;
+        const matched = inHubFilter && routeMatchesHighlight(r);
+        const dimmed = !inHubFilter || (activeHighlightId !== null && !matched);
+
+        let d = '';
+        let badgePos = { x: (hPt.x + pts[0].x) / 2, y: (hPt.y + pts[0].y) / 2 };
+        if (pts.length === 1) {
+          const p2 = pts[0];
+          d = `M ${hPt.x} ${hPt.y} L ${p2.x} ${p2.y}`;
+          badgePos = { x: hPt.x + (p2.x - hPt.x) * 0.54, y: hPt.y + (p2.y - hPt.y) * 0.54 };
+        } else {
+          const first = pts[0];
+          const cx1 = (hPt.x + first.x) / 2;
+          const cy1 = (hPt.y + first.y) / 2 - 22;
+          d = `M ${hPt.x} ${hPt.y} Q ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${first.x} ${first.y}`;
+          for (let i = 1; i < pts.length; i++) {
+            const prev = pts[i - 1];
+            const cur = pts[i];
+            const mx = (prev.x + cur.x) / 2;
+            const my = (prev.y + cur.y) / 2;
+            const dx = cur.x - prev.x;
+            const dy = cur.y - prev.y;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const ctrlX = mx + (-dy / len) * 28;
+            const ctrlY = my + (dx / len) * 28;
+            d += ` Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)}, ${cur.x} ${cur.y}`;
+            if (i === 1) {
+              badgePos = { x: 0.25 * prev.x + 0.5 * ctrlX + 0.25 * cur.x, y: 0.25 * prev.y + 0.5 * ctrlY + 0.25 * cur.y };
+            }
+          }
+        }
+
+        const isExplicitlyFocused = activeHighlightId !== null && matched;
+        const showPill =
+          !dimmed &&
+          (isExplicitlyFocused ||
+            (liveRoutePositions.size === 0 && (focusHub !== 'ALL' || displayGraph.stops.length <= 14)));
+        const pillW = Math.max(84, r.badgeText.length * 9.5 + 46);
+        const isDashed = r.hasOutside || r.actionKind === 'outside';
+
+        return { r, rIdx, pts, d, badgePos, dimmed, matched, isExplicitlyFocused, showPill, pillW, isDashed, activeHighlightId };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [
+    isResult,
+    savingsData,
+    resultView,
+    activeWaveSlot,
+    hoveredCardId,
+    selectedCardId,
+    displayHubMap,
+    displayStopMap,
+    displayGraph.stops.length,
+    focusHub,
+    worldToScreen,
+    liveRoutePositions.size,
+  ]);
+
   // Smoothly auto-fit camera when entering Result Mode or switching Hub Focus
   const focusHubView = useCallback(
     (hid: string) => {
@@ -817,22 +957,65 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
         </div>
       )}
 
-      {/* Active wave status pill (Result Mode only) */}
-      {isResult && (
-        <div
-          className="absolute top-[64px] left-4 z-20 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1 rounded-full border studio-floating-panel text-[11px] font-bold"
-          style={{
-            backgroundColor: activeWaveSlot === 1 ? 'rgba(255,251,235,0.92)' : 'rgba(238,242,255,0.92)',
-            borderColor: activeWaveSlot === 1 ? 'rgba(245,158,11,0.35)' : 'rgba(99,102,241,0.35)',
-            color: activeWaveSlot === 1 ? '#b45309' : '#4338ca',
-          }}
-        >
-          <span>{activeWaveSlot === 1 ? '☀️' : '🌙'}</span>
-          <span>
-            {activeWaveSlot === 1
-              ? '白班发车波次 · 畅通路况'
-              : `夜班发车波次 · 晚高峰路况 (${Math.round(effectiveTimeRules.night_congestion * 100)}%)`}
-          </span>
+      {/* Active Wave & Live Before/After Diff Banner (Result Mode only) */}
+      {isResult && resultView && (
+        <div className="absolute top-[64px] left-4 z-20 pointer-events-none flex flex-col items-start gap-1.5">
+          {resultView.compareView === 'optimized' ? (
+            <div
+              className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-full border studio-floating-panel text-[11px] font-bold"
+              style={{
+                backgroundColor: activeWaveSlot === 1 ? 'rgba(255,251,235,0.94)' : 'rgba(238,242,255,0.94)',
+                borderColor: activeWaveSlot === 1 ? 'rgba(245,158,11,0.38)' : 'rgba(99,102,241,0.38)',
+                color: activeWaveSlot === 1 ? '#b45309' : '#4338ca',
+              }}
+            >
+              <span>
+                {activeWaveSlot === 1
+                  ? '☀️ 白班'
+                  : `🌙 夜班 ${Math.round(effectiveTimeRules.night_congestion * 100)}%`}
+              </span>
+              <span className="h-3 w-px opacity-30" style={{ backgroundColor: 'currentColor' }} />
+              <span className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                串点 <strong style={{ color: '#0284c7' }}>{activeWaveStats.optSerialCnt}</strong> 组 · 换型{' '}
+                <strong style={{ color: '#059669' }}>{activeWaveStats.optSwapCnt}</strong> 线 · 砍外包{' '}
+                <strong style={{ color: '#059669' }}>{activeWaveStats.cutOutTrucks}</strong> 辆 · 本波省{' '}
+                <strong style={{ color: '#059669' }}>¥{activeWaveStats.waveSaving.toLocaleString()}</strong>
+              </span>
+            </div>
+          ) : (
+            <div
+              className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-full border studio-floating-panel text-[11px] font-bold"
+              style={{
+                backgroundColor: 'rgba(254,242,242,0.95)',
+                borderColor: 'rgba(220,38,38,0.4)',
+                color: '#b91c1c',
+              }}
+            >
+              <span>⚠️ 固定班次痛点</span>
+              <span className="h-3 w-px opacity-30" style={{ backgroundColor: 'currentColor' }} />
+              <span className="tabular-nums">
+                0 组串点 · 全部单站直发 · 爆仓外包 {activeWaveStats.baseOutTrucks} 辆
+              </span>
+            </div>
+          )}
+
+          {/* Tiny inline visual decoder so anyone immediately distinguishes 大/小/外/串点 */}
+          <div
+            className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full border text-[10px] font-semibold"
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.86)',
+              borderColor: 'var(--border-hairline)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span><strong style={{ color: '#059669' }}>大</strong> 30T重卡</span>
+            <span>·</span>
+            <span><strong style={{ color: '#0891b2' }}>小</strong> 14T中卡</span>
+            <span>·</span>
+            <span><strong style={{ color: '#dc2626' }}>外</strong> 高价外包</span>
+            <span>·</span>
+            <span><strong style={{ color: '#0284c7' }}>蓝弧</strong> 串点合载</span>
+          </div>
         </div>
       )}
 
@@ -857,6 +1040,10 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           <filter id="truck-shadow" x="-30%" y="-30%" width="160%" height="160%">
             <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0f172a" floodOpacity="0.22" />
           </filter>
+          <pattern id="outsource-stripes" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+            <rect width="6" height="6" fill="#dc2626" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#fecaca" strokeWidth="2.2" />
+          </pattern>
         </defs>
 
         {/* Transparent background hit target for panning / click-to-add */}
@@ -869,225 +1056,66 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           fill="transparent"
         />
 
-        {/* RESULT MODE: Merged glowing routes + Truck-Head Dispatch Count Badges (×N) */}
-        {isResult && savingsData && (() => {
-          const activeRoutes: MergedCanvasRoute[] =
-            resultView!.compareView === 'optimized' ? savingsData.optRoutes : savingsData.baseRoutes;
-          const canvasRoutes = activeRoutes.filter((r) => r.slot === activeWaveSlot);
-          const activeHighlightId = hoveredCardId ?? selectedCardId;
-
-          const routeMatchesHighlight = (r: MergedCanvasRoute) => {
-            if (!activeHighlightId) return true;
-            if (r.id === activeHighlightId) return true;
-            // Match baseline route to highlighted transformation card via stop overlap
-            const targetCard = savingsData.cards.find((c) => c.id === activeHighlightId);
-            if (!targetCard) return false;
-            return r.stops.some((sid) => targetCard.stops.includes(sid));
-          };
-
-          return canvasRoutes.map((r, rIdx) => {
-            const h = displayHubMap.get(r.hub);
-            if (!h) return null;
-            const pts = r.stops
-              .map((sid) => displayStopMap.get(sid))
-              .filter(Boolean)
-              .map((s) => ({ id: s!.id, ...worldToScreen(s!.x, s!.y) }));
-            if (!pts.length) return null;
-
-            const hPt = worldToScreen(h.x, h.y);
-            const inHubFilter = focusHub === 'ALL' || r.hub === focusHub;
-            const matched = inHubFilter && routeMatchesHighlight(r);
-            const dimmed = !inHubFilter || (activeHighlightId !== null && !matched);
-
-            // Build 1 clean smooth path per merged route (zero spaghetti parallel lines!)
-            let d = '';
-            let badgePos = { x: (hPt.x + pts[0].x) / 2, y: (hPt.y + pts[0].y) / 2 };
-            if (pts.length === 1) {
-              const p2 = pts[0];
-              d = `M ${hPt.x} ${hPt.y} L ${p2.x} ${p2.y}`;
-              badgePos = { x: hPt.x + (p2.x - hPt.x) * 0.54, y: hPt.y + (p2.y - hPt.y) * 0.54 };
-            } else {
-              // Curved arc through Hub -> Stop1 -> Stop2 -> ...
-              const first = pts[0];
-              const cx1 = (hPt.x + first.x) / 2;
-              const cy1 = (hPt.y + first.y) / 2 - 22;
-              d = `M ${hPt.x} ${hPt.y} Q ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${first.x} ${first.y}`;
-              for (let i = 1; i < pts.length; i++) {
-                const prev = pts[i - 1];
-                const cur = pts[i];
-                const mx = (prev.x + cur.x) / 2;
-                const my = (prev.y + cur.y) / 2;
-                const dx = cur.x - prev.x;
-                const dy = cur.y - prev.y;
-                const len = Math.max(1, Math.hypot(dx, dy));
-                const nx = -dy / len;
-                const ny = dx / len;
-                const ctrlX = mx + nx * 28;
-                const ctrlY = my + ny * 28;
-                d += ` Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)}, ${cur.x} ${cur.y}`;
-                if (i === 1) {
-                  badgePos = { x: 0.25 * prev.x + 0.5 * ctrlX + 0.25 * cur.x, y: 0.25 * prev.y + 0.5 * ctrlY + 0.25 * cur.y };
+        {/* LAYER 1 (Result Mode): Route paths, glow halos, flow dots & serial ①② markers */}
+        {isResult &&
+          canvasRouteRenderData.map(({ r, rIdx, pts, d, dimmed, matched, isDashed, activeHighlightId }) => (
+            <g
+              key={r.id}
+              opacity={dimmed ? 0.14 : 1}
+              className="cursor-pointer transition-opacity duration-200"
+              onMouseEnter={() => {
+                if (resultView!.compareView === 'optimized') setHoveredCardId(r.id);
+              }}
+              onMouseLeave={() => setHoveredCardId(null)}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (resultView!.compareView === 'optimized') {
+                  setSelectedCardId((prev) => (prev === r.id ? null : r.id));
                 }
-              }
-            }
-
-            const isExplicitlyFocused = activeHighlightId !== null && matched;
-            const showPill =
-              !dimmed &&
-              (isExplicitlyFocused ||
-                (liveRoutePositions.size === 0 && (focusHub !== 'ALL' || displayGraph.stops.length <= 14)));
-            const pillW = Math.max(84, r.badgeText.length * 9.5 + 46);
-            const isDashed = r.hasOutside || r.actionKind === 'outside';
-
-            return (
-              <g
-                key={r.id}
-                opacity={dimmed ? 0.14 : 1}
-                className="cursor-pointer transition-opacity duration-200"
-                onMouseEnter={() => {
-                  if (resultView!.compareView === 'optimized') setHoveredCardId(r.id);
-                }}
-                onMouseLeave={() => setHoveredCardId(null)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (resultView!.compareView === 'optimized') {
-                    setSelectedCardId((prev) => (prev === r.id ? null : r.id));
-                  }
-                }}
-              >
-                {/* Soft outer glow halo on highlighted/saving routes */}
-                {matched && (r.savingYuan > 0 || r.hasOutside || r.isSerial) && (
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={r.color}
-                    strokeWidth={7.5}
-                    strokeOpacity={0.14}
-                    strokeLinecap="round"
-                  />
-                )}
-
+              }}
+            >
+              {matched && (r.savingYuan > 0 || r.hasOutside || r.isSerial) && (
                 <path
                   d={d}
                   fill="none"
                   stroke={r.color}
-                  strokeWidth={matched && activeHighlightId ? 4 : r.tripCount > 1 ? 3.2 : 2.5}
-                  strokeDasharray={isDashed ? '7 5' : undefined}
+                  strokeWidth={r.isSerial ? 9 : 7.5}
+                  strokeOpacity={r.isSerial ? 0.18 : 0.14}
                   strokeLinecap="round"
                 />
+              )}
 
-                {/* Gentle gliding flow dot */}
-                {!dimmed && (
-                  <circle r="3.4" fill={r.color} stroke="#ffffff" strokeWidth="1.2" className="route-flow-dot">
-                    <animateMotion
-                      dur={`${2.6 + (rIdx % 3) * 0.5}s`}
-                      begin={`${(rIdx * 0.35) % 2}s`}
-                      repeatCount="indefinite"
-                      path={d}
-                    />
-                  </circle>
-                )}
+              <path
+                d={d}
+                fill="none"
+                stroke={r.color}
+                strokeWidth={matched && activeHighlightId ? 4.2 : r.isSerial ? 3.8 : r.tripCount > 1 ? 3.2 : 2.5}
+                strokeDasharray={isDashed ? '7 5' : undefined}
+                strokeLinecap="round"
+              />
 
-                {/* Sequence numbers ① ② on serial multi-stop routes */}
-                {r.isSerial &&
-                  pts.map((pt, si) => (
-                    <g key={`${r.id}-seq-${si}`} transform={`translate(${pt.x - 16}, ${pt.y - 16})`}>
-                      <circle r="8.5" fill={r.color} stroke="#ffffff" strokeWidth="1.6" />
-                      <text y="3.2" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#ffffff">
-                        {si + 1}
-                      </text>
-                    </g>
-                  ))}
+              {!dimmed && (
+                <circle r="3.2" fill={r.color} stroke="#ffffff" strokeWidth="1.2" className="route-flow-dot">
+                  <animateMotion
+                    dur={`${2.6 + (rIdx % 3) * 0.5}s`}
+                    begin={`${(rIdx * 0.35) % 2}s`}
+                    repeatCount="indefinite"
+                    path={d}
+                  />
+                </circle>
+              )}
 
-                {/* Subtle compact savings label on midpoint (only when focused or idle — never collides with moving trucks) */}
-                {showPill && (!liveRoutePositions.has(r.id) || isExplicitlyFocused) && (
-                  <g
-                    transform={`translate(${badgePos.x}, ${
-                      liveRoutePositions.has(r.id) && isExplicitlyFocused ? badgePos.y - 28 : badgePos.y
-                    })`}
-                    opacity="0.95"
-                  >
-                    <rect
-                      x={-pillW / 2}
-                      y="-11"
-                      width={pillW}
-                      height="22"
-                      rx="11"
-                      fill="var(--bg-surface)"
-                      stroke={r.color}
-                      strokeWidth="1.4"
-                    />
-                    <text y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill={r.color} className="tabular-nums">
-                      ×{r.tripCount} · {r.badgeText}
+              {r.isSerial &&
+                pts.map((pt, si) => (
+                  <g key={`${r.id}-seq-${si}`} transform={`translate(${pt.x - 16}, ${pt.y - 16})`}>
+                    <circle r="8.5" fill={r.color} stroke="#ffffff" strokeWidth="1.6" />
+                    <text y="3.2" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#ffffff">
+                      {si + 1}
                     </text>
                   </g>
-                )}
-
-                {/* LIVE MOVING ORIENTED MINI-TRUCK (🚚 ×N) driving smoothly along route! */}
-                {!dimmed && (() => {
-                  const live = liveRoutePositions.get(r.id);
-                  if (!live) return null;
-                  const facingLeft = live.vx < -0.5;
-                  const isRet = live.phase === 'return';
-                  const isUnload = live.phase === 'unloading';
-                  return (
-                    <g
-                      transform={`translate(${live.x.toFixed(1)}, ${live.y.toFixed(1)})`}
-                      opacity={isRet ? 0.7 : 1}
-                      filter="url(#truck-shadow)"
-                    >
-                      {/* Expanding pulse ring when unloading at stop */}
-                      {isUnload && (
-                        <circle r="19" fill="none" stroke={r.color} strokeWidth="2.5" className="unload-pulse-ring" />
-                      )}
-                      {/* Oriented truck body (crisp 1.22× scale with white halo) */}
-                      <g transform={facingLeft ? 'scale(-1.22, 1.22) translate(-12, -8)' : 'scale(1.22) translate(-12, -8)'}>
-                        <rect
-                          x="-2"
-                          y="0"
-                          width="26"
-                          height="16"
-                          rx="4.5"
-                          fill="var(--bg-surface)"
-                          stroke={r.color}
-                          strokeWidth="1.2"
-                        />
-                        <rect x="0.5" y="2.2" width="14.5" height="9.8" rx="2" fill={r.color} />
-                        <path d="M15 4.5 h4.6 l2.3 3.1 v4.4 h-6.9 z" fill={r.color} opacity="0.92" />
-                        <rect x="16.3" y="5.7" width="3.1" height="2.6" rx="0.5" fill="#e0f2fe" />
-                        <circle cx="4.5" cy="13" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
-                        <circle cx="18.1" cy="13" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
-                      </g>
-                      {/* Upright ×N dispatch count badge perched right on the truck head! */}
-                      <g transform={`translate(${facingLeft ? -14 : 14}, -13)`}>
-                        <circle r="9.5" fill="#0f172a" stroke="#ffffff" strokeWidth="1.6" />
-                        <text y="3.3" textAnchor="middle" fontSize="9" fontWeight="800" fill="#ffffff" className="tabular-nums">
-                          ×{r.tripCount}
-                        </text>
-                      </g>
-                      {/* Crisp compact phase label below truck */}
-                      <g transform="translate(0, 21)">
-                        <rect
-                          x={-28}
-                          y="-8"
-                          width={56}
-                          height="15.5"
-                          rx="7.75"
-                          fill="var(--bg-surface)"
-                          stroke={r.color}
-                          strokeWidth="1.1"
-                        />
-                        <text y="3" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={r.color} className="tabular-nums">
-                          {isUnload ? '卸货中' : isRet ? '返程回库' : `${r.speedKmh}km/h`}
-                        </text>
-                      </g>
-                    </g>
-                  );
-                })()}
-              </g>
-            );
-          });
-        })()}
+                ))}
+            </g>
+          ))}
 
         {/* EDIT MODE: Route edges + clickable distance pills */}
         {!isResult && network.stops.map((s) => {
@@ -1158,7 +1186,7 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
           const p = worldToScreen(s.x, s.y);
           const editStop = !isResult ? network.stops.find((x) => x.id === s.id) ?? null : null;
           const isSel = !isResult && selected?.kind === 'stop' && selected.id === s.id;
-          const cagesShow = isResult ? s.actual_cages : editStop?.am_cages ?? 0;
+          const cagesShow = isResult ? (activeWaveStopCages.get(s.id) ?? s.actual_cages) : (editStop?.am_cages ?? 0);
           const tons = ((cagesShow * (resultView?.scenario.physics?.cage_weight_kg ?? cageWeightKg)) / 1000).toFixed(1);
           const isLarge = editStop ? editStop.vehicle_type === '30T' : true;
           const badgeColor = isLarge ? '#0071e3' : '#0284c7';
@@ -1349,6 +1377,177 @@ export const NetworkStudioCanvas: React.FC<NetworkStudioCanvasProps> = ({
             </g>
           );
         })}
+
+        {/* LAYER 4 (TOP-MOST in Result Mode): Route pills & 3 unmistakable truck silhouettes — ZERO clipping behind stop cards! */}
+        {isResult &&
+          canvasRouteRenderData.map(({ r, badgePos, dimmed, isExplicitlyFocused, showPill, pillW }) => {
+            if (dimmed) return null;
+            const live = liveRoutePositions.get(r.id);
+
+            return (
+              <g key={`top-${r.id}`} className="pointer-events-none">
+                {showPill && (!live || isExplicitlyFocused) && (
+                  <g
+                    transform={`translate(${badgePos.x}, ${live && isExplicitlyFocused ? badgePos.y - 32 : badgePos.y})`}
+                    opacity="0.96"
+                    filter="url(#truck-shadow)"
+                  >
+                    <rect
+                      x={-pillW / 2}
+                      y="-11"
+                      width={pillW}
+                      height="22"
+                      rx="11"
+                      fill="var(--bg-surface)"
+                      stroke={r.color}
+                      strokeWidth="1.4"
+                    />
+                    <text y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill={r.color} className="tabular-nums">
+                      ×{r.tripCount} · {r.badgeText}
+                    </text>
+                  </g>
+                )}
+
+                {live && (() => {
+                  const facingLeft = live.vx < -0.5;
+                  const isRet = live.phase === 'return';
+                  const isUnload = live.phase === 'unloading';
+                  const isOut = r.hasOutside;
+                  const isHeavy = !isOut && r.largeCount > 0 && r.smallCount === 0;
+                  const isMixed = !isOut && r.largeCount > 0 && r.smallCount > 0;
+                  const truckMark = isOut ? '外' : isHeavy ? '大' : isMixed ? '混' : '小';
+                  const truckBadgeX = isOut ? 17 : isHeavy ? 18 : isMixed ? 16 : 13;
+
+                  const truckLabel = isUnload
+                    ? `卸货·${r.fleetSummary}`
+                    : isRet
+                    ? '返程回库'
+                    : resultView!.compareView === 'baseline'
+                    ? isOut
+                      ? `${r.fleetSummary}·外包`
+                      : r.hasUnderload
+                      ? `${r.fleetSummary}·低载`
+                      : `${r.fleetSummary}·直发`
+                    : r.maxLateMin > 0
+                    ? `${r.fleetSummary}·迟+${r.maxLateMin}m`
+                    : r.isSerial
+                    ? `串点·${r.fleetSummary}`
+                    : r.actionKind === 'fast_rescue'
+                    ? `快车·${r.fleetSummary}`
+                    : r.actionKind === 'cut_outside'
+                    ? `${r.fleetSummary}·0外包`
+                    : r.actionKind === 'swap_down'
+                    ? `换小·${r.fleetSummary}`
+                    : r.actionKind === 'swap_up'
+                    ? `换大·${r.fleetSummary}`
+                    : `${r.fleetSummary}·${r.speedKmh}km/h`;
+
+                  const labelW = Math.max(60, truckLabel.length * 7.6 + 16);
+
+                  return (
+                    <g
+                      transform={`translate(${live.x.toFixed(1)}, ${live.y.toFixed(1)})`}
+                      opacity={isRet ? 0.72 : 1}
+                      filter="url(#truck-shadow)"
+                    >
+                      {isUnload && (
+                        <circle r="21" fill="none" stroke={r.color} strokeWidth="2.5" className="unload-pulse-ring" />
+                      )}
+
+                      {/* Distinct truck silhouette per class (oriented along travel direction) */}
+                      <g transform={facingLeft ? 'scale(-1.12, 1.12)' : 'scale(1.12)'}>
+                        {isOut ? (
+                          /* Emergency Outsourced Red Striped Truck (外) */
+                          <g transform="translate(-15, -8)">
+                            <rect x="-2" y="-1" width="34" height="17" rx="4.5" fill="#ffffff" stroke="#dc2626" strokeWidth="1.4" />
+                            <rect x="0.5" y="1.5" width="19" height="10.8" rx="2" fill="url(#outsource-stripes)" />
+                            <path d="M20 4 h5.2 l2.8 3.5 v4.8 h-8 z" fill="#dc2626" />
+                            <rect x="21.5" y="5.5" width="3.5" height="2.7" rx="0.5" fill="#fef2f2" />
+                            <circle cx="4.5" cy="13.2" r="2.2" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="15" cy="13.2" r="2.2" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="24" cy="13.2" r="2.2" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                          </g>
+                        ) : isHeavy ? (
+                          /* 30T Heavy Semi-Trailer — Long Articulated Rig with 3 Wheels (大) */
+                          <g transform="translate(-16, -8.5)">
+                            <rect x="-2" y="-1" width="36" height="18" rx="4.5" fill="#ffffff" stroke={r.color} strokeWidth="1.3" />
+                            <rect x="0.5" y="1.5" width="21" height="11.2" rx="2" fill={r.color} />
+                            <rect x="21.5" y="9" width="2" height="2.5" fill="#475569" />
+                            <path d="M23.2 4 h4.8 l2.5 3.4 v5.3 h-7.3 z" fill={r.color} opacity="0.92" />
+                            <rect x="24.5" y="5.5" width="3.2" height="2.7" rx="0.5" fill="#e0f2fe" />
+                            <circle cx="4.8" cy="13.8" r="2.2" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="16.5" cy="13.8" r="2.2" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="26.5" cy="13.8" r="2.2" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                          </g>
+                        ) : isMixed ? (
+                          /* Mixed Fleet Rig (30T+14T 混) */
+                          <g transform="translate(-14, -8)">
+                            <rect x="-2" y="-1" width="32" height="17" rx="4.5" fill="#ffffff" stroke={r.color} strokeWidth="1.3" />
+                            <rect x="0.5" y="1.5" width="17.5" height="10.8" rx="2" fill={r.color} />
+                            <path d="M18.5 4 h4.8 l2.5 3.4 v4.9 h-7.3 z" fill={r.color} opacity="0.9" />
+                            <rect x="19.8" y="5.5" width="3.2" height="2.7" rx="0.5" fill="#e0f2fe" />
+                            <circle cx="4.5" cy="13.2" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="13.8" cy="13.2" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="22.2" cy="13.2" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                          </g>
+                        ) : (
+                          /* 14T Nimble Short Box Truck — Compact 2 Wheels (小) */
+                          <g transform="translate(-10.5, -7.5)">
+                            <rect x="-2" y="-1" width="25" height="16" rx="4.5" fill="#ffffff" stroke={r.color} strokeWidth="1.3" />
+                            <rect x="0.5" y="1.8" width="11.5" height="9.6" rx="2" fill={r.color} />
+                            <path d="M12.2 4 h4.4 l2.4 3 v4.4 h-6.8 z" fill={r.color} opacity="0.92" />
+                            <rect x="13.5" y="5.4" width="3" height="2.4" rx="0.5" fill="#e0f2fe" />
+                            <circle cx="4.2" cy="12.4" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                            <circle cx="15.4" cy="12.4" r="2.1" fill="#0f172a" stroke="#ffffff" strokeWidth="0.8" />
+                          </g>
+                        )}
+                      </g>
+
+                      {/* Upright Chinese class mark right inside the container (never flipped!) */}
+                      <text
+                        x={facingLeft ? (isHeavy ? 4.5 : isOut ? 3.5 : isMixed ? 3 : 2.8) : isHeavy ? -4.5 : isOut ? -3.5 : isMixed ? -3 : -2.8}
+                        y="2"
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontWeight="900"
+                        fill="#ffffff"
+                        stroke={isOut ? '#991b1b' : 'none'}
+                        strokeWidth={isOut ? 1.8 : 0}
+                        paintOrder="stroke"
+                      >
+                        {truckMark}
+                      </text>
+
+                      {/* Upright ×N dispatch count badge perched right on the truck head! */}
+                      <g transform={`translate(${facingLeft ? -truckBadgeX : truckBadgeX}, -13)`}>
+                        <circle r="9.2" fill="#0f172a" stroke="#ffffff" strokeWidth="1.6" />
+                        <text y="3.2" textAnchor="middle" fontSize="8.8" fontWeight="800" fill="#ffffff" className="tabular-nums">
+                          ×{r.tripCount}
+                        </text>
+                      </g>
+
+                      {/* Plain-Chinese action / fleet label pill below truck */}
+                      <g transform="translate(0, 21)">
+                        <rect
+                          x={-labelW / 2}
+                          y="-8"
+                          width={labelW}
+                          height="16"
+                          rx="8"
+                          fill="var(--bg-surface)"
+                          stroke={r.color}
+                          strokeWidth="1.15"
+                        />
+                        <text y="3.2" textAnchor="middle" fontSize="8.7" fontWeight="700" fill={r.color} className="tabular-nums">
+                          {truckLabel}
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })()}
+              </g>
+            );
+          })}
       </svg>
 
       {/* Inline midpoint distance popover editor */}
